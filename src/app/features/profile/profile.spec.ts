@@ -35,4 +35,11 @@ describe('Profile', () => {
     expect(element.textContent).toContain('Glub Glub');
     expect(element.querySelectorAll('app-art-card').length).toBe(6);
   });
+
+  it('should link "Ver todo" to the discover page', () => {
+    fixture.detectChanges();
+    const link = (fixture.nativeElement as HTMLElement).querySelector('#obras a[href="/descubrir"]');
+
+    expect(link?.textContent).toContain('Ver todo');
+  });
 });

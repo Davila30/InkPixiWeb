@@ -53,22 +53,28 @@
     </section>
 
     <section id="obras" class="mt-[28px]" aria-labelledby="featured-title">
-      <h2 id="featured-title" class="m-0 mb-3 text-[18px] font-medium text-[#938b91]">Obras destacadas</h2>
+      <h2 id="featured-title" class="m-0 mb-3 text-[18px] font-medium text-ink-muted">Obras destacadas</h2>
       <div class="rounded-[12px] border border-[#d5ced4] bg-[#fcfaf9] p-[14px] shadow-[0_2px_3px_rgba(41,31,45,0.12)]">
-        <h3 class="m-0 mb-[3px] text-[14px]">Un vistazo a mis mundos</h3>
-        <p class="m-0 mb-[10px] text-[11px] text-[#766d79]">
+        @if (artist.portfolio.title) {
+          <h3 class="m-0 mb-[3px] text-[14px]">{{ artist.portfolio.title }}</h3>
+        }
+        <p class="m-0 mb-[10px] text-[11px] text-ink-muted">
           Escenarios, personajes y pequeños refugios. Cada pieza tiene una historia detrás.
         </p>
 
         <div class="grid grid-cols-1 gap-4 min-[361px]:grid-cols-2 min-[601px]:grid-cols-[repeat(auto-fill,minmax(220px,1fr))]">
-          @for (work of featuredWorks; track work.id) {
+          @for (work of artist.portfolio.artworks; track work.id) {
             <app-art-card [artwork]="work" />
+          } @empty {
+            <p class="col-span-full py-6 text-center font-hand text-[22px] text-ink-primary">
+              Todavía no hay obras publicadas ✧
+            </p>
           }
         </div>
 
         <a
-          class="mt-3 inline-block text-[10px] text-[#8051bc] no-underline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-[#76509a]"
-          href="#obras"
+          class="mt-3 inline-block text-[10px] text-ink-primary no-underline hover:underline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-ink-primary"
+          routerLink="/descubrir"
         >
           Ver todo ↗
         </a>
