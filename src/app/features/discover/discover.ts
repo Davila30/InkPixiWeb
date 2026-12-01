@@ -62,7 +62,7 @@ export class Discover {
       });
 
     this.artworkService
-      .getPage(0, 12)
+      .getPage({ page: 1, limit: 12 })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((res) => {
         this.artworks.set(res.items);

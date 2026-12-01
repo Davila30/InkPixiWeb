@@ -1,7 +1,7 @@
 import { Location } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
-import { BehaviorSubject, of } from 'rxjs';
+import { BehaviorSubject, of, throwError } from 'rxjs';
 import { ArtworkDetail } from './artwork-detail';
 import { Artwork } from '../../shared/models/artwork';
 import { ArtworkService } from '../../shared/services/artwork.service';
@@ -17,7 +17,7 @@ describe('ArtworkDetail', () => {
     title: 'Sol y nube',
     description: 'Estudio de iluminación y atmósfera matutina en acuarela digital.',
     imageUrl: null,
-    author: 'Dani Ávila',
+    author: 'Dani Ávila', authorId: 1,
     category: 'Escenarios',
     price: 35,
     likes: 248,
@@ -26,13 +26,15 @@ describe('ArtworkDetail', () => {
   const paramMap$ = new BehaviorSubject(convertToParamMap({ id: '1' }));
 
   const mockArtworkService = {
-    getById: vi.fn((id: number) => of(id === 1 ? mockArtwork : undefined)),
-    deleteArtwork: vi.fn(() => of(true)),
+    getById: vi.fn((id: number) =>
+      id === 1 ? of(mockArtwork) : throwError(() => ({ status: 404, message: 'Obra no encontrada' })),
+    ),
+    delete: vi.fn(() => of(undefined)),
   };
 
   beforeEach(async () => {
     mockArtworkService.getById.mockClear();
-    mockArtworkService.deleteArtwork.mockClear();
+    mockArtworkService.delete.mockClear();
     paramMap$.next(convertToParamMap({ id: '1' }));
 
     await TestBed.configureTestingModule({
@@ -102,7 +104,7 @@ describe('ArtworkDetail', () => {
 
     component.confirmDelete();
 
-    expect(mockArtworkService.deleteArtwork).toHaveBeenCalledWith(1);
+    expect(mockArtworkService.delete).toHaveBeenCalledWith(1);
     expect(navigateSpy).toHaveBeenCalledWith(['/descubrir']);
   });
 

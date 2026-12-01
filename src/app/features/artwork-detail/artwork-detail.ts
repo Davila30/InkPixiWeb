@@ -111,7 +111,7 @@ export class ArtworkDetail implements OnInit {
 
     this.closeDeleteModal();
     this.artworkService
-      .deleteArtwork(art.id)
+      .delete(art.id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         this.router.navigate(['/descubrir']);

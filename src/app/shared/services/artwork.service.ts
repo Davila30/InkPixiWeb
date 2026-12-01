@@ -1,125 +1,110 @@
 import { Injectable } from '@angular/core';
-import { delay, Observable, of } from 'rxjs';
-import { Artwork } from '../models/artwork';
+import { defer, delay, Observable, of, throwError } from 'rxjs';
+import { ApiError } from '../models/api-error';
+import { Artwork, ArtworkInput, ArtworkQuery } from '../models/artwork';
+import { PaginatedResponse } from '../models/paginated-response';
+import { buildMockArtworks } from '../mocks/mock-artworks';
+import { RequestState } from './request-state';
 
-export interface ArtworkPage {
-  items: Artwork[];
-  hasMore: boolean;
+/** Autor de las obras que se crean mientras no haya login real (usuario 1). */
+const CURRENT_USER = { id: 1, fullName: 'Dani Ávila' };
+
+function apiError(status: number, message: string): Observable<never> {
+  return throwError(() => ({ status, message }) satisfies ApiError);
 }
 
-const TOTAL = 48;
-
-const SAMPLES: Omit<Artwork, 'id'>[] = [
-  {
-    title: 'Sol y nube',
-    description:
-      'Estudio de iluminación y atmósfera matutina en acuarela digital. Representa el despertar tranquilo de un valle cubierto de bruma donde los rayos solares atraviesan formaciones nubosas ligeras, generando contrastes suaves entre tonos dorados y violetas.',
-    imageUrl: null,
-    author: 'Dani Ávila',
-    category: 'Escenarios',
-    price: null,
-    likes: 248,
-  },
-  {
-    title: 'Gold Token Riftbound',
-    description:
-      'Ficha coleccionable e ilustración para juego de cartas táctico de fantasía. El diseño combina orfebrería arcana, runas talladas a mano y un acabado metálico dorado reflectante con detalles desgastados por la batalla.',
-    imageUrl: null,
-    author: 'Dani Ávila',
-    category: 'Personajes',
-    price: 35,
-    likes: 3578,
-  },
-  {
-    title: 'Blood Dancer',
-    description:
-      'Concept art de personaje guerrero inspirado en la danza carmesí del desierto oriental.\n\nEsta pieza profundiza en el movimiento cinético y las telas fluidas teñidas en tonos escarlata y granate profundo. El personaje empuña dos cimitarras curvadas que reflejan la luz crepuscular en pleno giro marcial.\n\nEl desarrollo tomó más de 40 horas de trabajo digital mediante técnicas combinadas de pintura por capas y simulación de texturas tradicionales. Se prestó especial atención a las sombras arrojadas, la textura de la seda rasgada y los detalles del ornamento en plata ennegrecida.\n\nUna exploración visual intensa sobre el equilibrio entre la letalidad marcial y la elegancia coreográfica.',
-    imageUrl: null,
-    author: 'Dani Ávila',
-    category: 'Criaturas',
-    price: null,
-    likes: 2334,
-  },
-  {
-    title: 'Ojos de luna',
-    description:
-      'Retrato de fantasía con paleta fría en tonos azules medianoche y plata. La mirada del personaje refleja las fases lunares en un rostro envuelto por velos estelares y constelaciones brillantes.',
-    imageUrl: null,
-    author: 'Lucía Moreno',
-    category: 'Personajes',
-    price: null,
-    likes: 912,
-  },
-  {
-    title: 'Tormenta en el mar',
-    description:
-      'Pintura digital de oleaje embravecido contra acantilados oscuros. La composición busca transmitir la fuerza imparable de la naturaleza marina mediante pinceladas enérgicas y contrastes lumínicos bajo un cielo cargado de relámpagos.',
-    imageUrl: null,
-    author: 'Pablo Sánchez',
-    category: 'Escenarios',
-    price: 60,
-    likes: 1540,
-  },
-  {
-    title: 'Guardianes del laboratorio',
-    description:
-      'Criaturas biomédicas sintéticas que patrullan un laboratorio subterráneo abandonado. Mezcla de anatomía biomecánica, bioluminiscencia verdosa y superficies de cristal translúcido.',
-    imageUrl: null,
-    author: 'Marta Iglesias',
-    category: 'Criaturas',
-    price: null,
-    likes: 377,
-  },
-  {
-    title: 'Cañón dorado',
-    description:
-      'Vista panorámica de un cañón desértico al atardecer, esculpido por siglos de erosión eólica. Tonos terracota, dorados y sombras violetas que destacan la escala monumental de la garganta rocosa.',
-    imageUrl: null,
-    author: 'Elena Torres',
-    category: 'Escenarios',
-    price: null,
-    likes: 865,
-  },
-  {
-    title: 'Dragón de ceniza',
-    description:
-      'Diseño de criatura colosal que habita en las faldas de un volcán durmiente. Sus escamas están formadas por basalto y obsidianas que emiten ascuas ardientes al desplegar sus alas de humo denso.',
-    imageUrl: null,
-    author: 'Hugo Vega',
-    category: 'Criaturas',
-    price: 120,
-    likes: 4120,
-  },
-];
-
+/**
+ * Acceso a las obras. Ahora devuelve datos simulados; cuando esté la API real solo hay que cambiar
+ * el interior de cada método por una llamada a /artworks (ver docs/api-contract.md).
+ */
 @Injectable({ providedIn: 'root' })
 export class ArtworkService {
-  private artworks: Artwork[] = Array.from({ length: TOTAL }, (_, n) => {
-    const sample = SAMPLES[n % SAMPLES.length];
-    return {
-      ...sample,
-      id: n + 1,
-      likes: sample.likes + n,
-    };
-  });
+  private readonly state = new RequestState();
+  /** true mientras haya alguna petición de obras en curso. */
+  readonly loading = this.state.loading;
+  /** Último error de una petición (null si fue bien). */
+  readonly error = this.state.error;
 
-  getPage(page: number, size = 8): Observable<ArtworkPage> {
-    const start = page * size;
-    const end = Math.min(start + size, this.artworks.length);
-    const items = this.artworks.slice(start, end).map((item) => ({ ...item }));
-    const hasMore = end < this.artworks.length;
-    return of({ items, hasMore }).pipe(delay(300));
+  private artworks: Artwork[] = buildMockArtworks();
+
+  /** GET /artworks?page&limit&authorId&order */
+  getPage(query: ArtworkQuery = {}): Observable<PaginatedResponse<Artwork>> {
+    const { page = 1, limit = 10, authorId, order = 'asc' } = query;
+
+    return this.state.track(
+      defer(() => {
+        if (page < 1 || limit < 1) {
+          return apiError(400, 'Los parámetros page y limit deben ser mayores que 0');
+        }
+        const filtered =
+          authorId === undefined ? [...this.artworks] : this.artworks.filter((item) => item.authorId === authorId);
+        if (order === 'desc') {
+          filtered.reverse();
+        }
+        const start = (page - 1) * limit;
+        const items = filtered.slice(start, start + limit).map((item) => ({ ...item }));
+        const total = filtered.length;
+        return of({ items, page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) }).pipe(delay(300));
+      }),
+    );
   }
 
-  getById(id: number): Observable<Artwork | undefined> {
-    const artwork = this.artworks.find((item) => item.id === id);
-    return of(artwork ? { ...artwork } : undefined).pipe(delay(150));
+  /** GET /artworks/:id (404 si no existe) */
+  getById(id: number): Observable<Artwork> {
+    return this.state.track(
+      defer(() => {
+        const artwork = this.artworks.find((item) => item.id === id);
+        return artwork ? of({ ...artwork }).pipe(delay(150)) : apiError(404, 'Obra no encontrada');
+      }),
+    );
   }
 
-  deleteArtwork(id: number): Observable<boolean> {
-    const prevCount = this.artworks.length;
-    this.artworks = this.artworks.filter((item) => item.id !== id);
-    const deleted = this.artworks.length < prevCount;
-    return of(deleted).pipe(delay(150));
+  /** POST /artworks */
+  create(input: ArtworkInput): Observable<Artwork> {
+    return this.state.track(
+      defer(() => {
+        if (!input.title.trim()) {
+          return apiError(400, 'El título es obligatorio');
+        }
+        const nextId = Math.max(0, ...this.artworks.map((item) => item.id)) + 1;
+        const artwork: Artwork = {
+          ...input,
+          id: nextId,
+          author: CURRENT_USER.fullName,
+          authorId: CURRENT_USER.id,
+          likes: 0,
+        };
+        this.artworks = [...this.artworks, artwork];
+        return of({ ...artwork }).pipe(delay(300));
+      }),
+    );
+  }
+
+  /** PATCH /artworks/:id (404 si no existe) */
+  update(id: number, changes: Partial<ArtworkInput>): Observable<Artwork> {
+    return this.state.track(
+      defer(() => {
+        const current = this.artworks.find((item) => item.id === id);
+        if (!current) {
+          return apiError(404, 'Obra no encontrada');
+        }
+        const updated: Artwork = { ...current, ...changes };
+        this.artworks = this.artworks.map((item) => (item.id === id ? updated : item));
+        return of({ ...updated }).pipe(delay(300));
+      }),
+    );
+  }
+
+  /** DELETE /artworks/:id (404 si no existe) */
+  delete(id: number): Observable<void> {
+    return this.state.track(
+      defer(() => {
+        if (!this.artworks.some((item) => item.id === id)) {
+          return apiError(404, 'Obra no encontrada');
+        }
+        this.artworks = this.artworks.filter((item) => item.id !== id);
+        return of(undefined).pipe(delay(150));
+      }),
+    );
   }
 }
