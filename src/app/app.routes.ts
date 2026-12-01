@@ -52,8 +52,9 @@ export const routes: Routes = [
       ),
     canActivate: [guestGuard],
   },
+  { path: 'profile', redirectTo: 'perfil' },
   {
-    path: 'profile',
+    path: 'perfil',
     title: 'Perfil · InkPixi',
     loadComponent: () =>
       import('./features/profile/profile').then((module) => module.Profile),
