@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { ArtCard } from '../../shared/components/art-card/art-card';
 import { Footer } from '../../shared/components/footer/footer';
 import { Navbar } from '../../shared/components/navbar/navbar';
 import { ArtistProfile } from '../../shared/models/artist-profile';
-import { MOCK_ARTIST_PROFILE } from './profile.mock';
+import { ArtistService } from '../../shared/services/artist.service';
 
 @Component({
   selector: 'app-profile',
@@ -16,5 +17,20 @@ import { MOCK_ARTIST_PROFILE } from './profile.mock';
   },
 })
 export class Profile {
-  protected readonly artist: ArtistProfile = MOCK_ARTIST_PROFILE;
+  private readonly artistService = inject(ArtistService);
+
+  protected readonly artist = signal<ArtistProfile | undefined>(undefined);
+  protected readonly loading = this.artistService.loading;
+  protected readonly error = this.artistService.error;
+
+  constructor() {
+    this.artistService
+      .getProfile()
+      .pipe(takeUntilDestroyed())
+      .subscribe({
+        next: (profile) => this.artist.set(profile),
+        // El servicio guarda el error en error(); la vista lo muestra
+        error: () => undefined,
+      });
+  }
 }
