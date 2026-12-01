@@ -1,0 +1,70 @@
+import { TestBed } from '@angular/core/testing';
+import { firstValueFrom } from 'rxjs';
+import { ArtistService } from './artist.service';
+import { PortfolioService } from './portfolio.service';
+
+describe('ArtistService', () => {
+  let service: ArtistService;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({});
+    service = TestBed.inject(ArtistService);
+  });
+
+  it('should return the current user', async () => {
+    const artist = await firstValueFrom(service.getCurrent());
+    expect(artist.username).toBe('MainYuumi');
+    expect(artist.fullName).toBe('Dani Ávila');
+  });
+
+  it('should find an artist by username ignoring case', async () => {
+    const artist = await firstValueFrom(service.getByUsername('LUCIA_MORENO'));
+    expect(artist.id).toBe(2);
+  });
+
+  it('should fail with 404 for an unknown username and expose the error', async () => {
+    await expect(firstValueFrom(service.getByUsername('nadie'))).rejects.toMatchObject({ status: 404 });
+    expect(service.error()?.message).toBe('Artista no encontrado');
+    expect(service.loading()).toBe(false);
+  });
+
+  it('should list only the artworks of that artist', async () => {
+    const page = await firstValueFrom(service.getArtworks(2, 1, 5));
+    expect(page.items.length).toBe(5);
+    expect(page.items.every((item) => item.authorId === 2)).toBe(true);
+  });
+
+  it('should build the profile with portfolio and the 6 latest artworks', async () => {
+    const profile = await firstValueFrom(service.getProfile());
+    expect(profile.username).toBe('MainYuumi');
+    expect(profile.portfolio.title).toBe('Un vistazo a mis mundos');
+    expect(profile.portfolio.artworks.length).toBe(6);
+    expect(profile.portfolio.artworks.map((item) => item.title)).toContain('Huellas');
+  });
+
+  it('should build the profile of another artist by username', async () => {
+    const profile = await firstValueFrom(service.getProfile('hugo_vega'));
+    expect(profile.fullName).toBe('Hugo Vega');
+    expect(profile.portfolio.artworks.every((item) => item.authorId === 6)).toBe(true);
+  });
+});
+
+describe('PortfolioService', () => {
+  let service: PortfolioService;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({});
+    service = TestBed.inject(PortfolioService);
+  });
+
+  it('should return the portfolio of an artist', async () => {
+    const portfolio = await firstValueFrom(service.getByUserId(1));
+    expect(portfolio.userId).toBe(1);
+    expect(portfolio.title).toBe('Un vistazo a mis mundos');
+  });
+
+  it('should fail with 404 when the artist has no portfolio', async () => {
+    await expect(firstValueFrom(service.getByUserId(999))).rejects.toMatchObject({ status: 404 });
+    expect(service.error()?.status).toBe(404);
+  });
+});
