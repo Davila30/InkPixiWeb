@@ -1,9 +1,5 @@
 # Contrato REST de InkPixi (borrador v0.1)
 
-> **Estado: BORRADOR.** Está derivado del esquema de Prisma del backend (`prisma/schema.prisma`) y de los
-> modelos que ya usa la web. Si el equipo tiene una versión oficial del contrato (Confluence, Jira...),
-> esa manda: hay que comparar este fichero con ella y corregir las interfaces de `src/app/shared/models/`.
-
 Base URL: `/api`. Formato: JSON. Autenticación: `Authorization: Bearer <JWT>` (pendiente de implementar).
 
 ## Convenciones
