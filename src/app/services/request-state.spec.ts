@@ -1,5 +1,5 @@
 import { Subject, throwError } from 'rxjs';
-import { RequestState } from './request-state';
+import { RequestState } from '../shared/services/request-state';
 
 describe('RequestState', () => {
   it('should be loading only while the request is in progress', () => {
