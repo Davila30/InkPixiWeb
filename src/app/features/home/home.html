@@ -80,6 +80,12 @@
     <div class="grid grid-cols-1 gap-5 min-[481px]:grid-cols-[repeat(auto-fit,minmax(230px,1fr))]">
       @for (art of featuredArtworks(); track art.id) {
         <app-art-card [artwork]="art" />
+      } @empty {
+        @if (loading()) {
+          <p class="col-span-full py-8 text-center text-ink-muted" role="status">Cargando obras...</p>
+        } @else if (error(); as err) {
+          <p class="col-span-full py-8 text-center text-ink-muted" role="alert">{{ err.message }}</p>
+        }
       }
     </div>
   </section>

@@ -1,8 +1,10 @@
 import { Location } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
+import { signal } from '@angular/core';
 import { BehaviorSubject, of, throwError } from 'rxjs';
 import { ArtworkDetail } from './artwork-detail';
+import { ApiError } from '../../shared/models/api-error';
 import { Artwork } from '../../shared/models/artwork';
 import { ArtworkService } from '../../shared/services/artwork.service';
 
@@ -25,10 +27,20 @@ describe('ArtworkDetail', () => {
 
   const paramMap$ = new BehaviorSubject(convertToParamMap({ id: '1' }));
 
+  const serviceError = signal<ApiError | null>(null);
+
   const mockArtworkService = {
-    getById: vi.fn((id: number) =>
-      id === 1 ? of(mockArtwork) : throwError(() => ({ status: 404, message: 'Obra no encontrada' })),
-    ),
+    loading: signal(false),
+    error: serviceError,
+    getById: vi.fn((id: number) => {
+      if (id === 1) {
+        serviceError.set(null);
+        return of(mockArtwork);
+      }
+      const error: ApiError = id === 500 ? { status: 500, message: 'Error del servidor' } : { status: 404, message: 'Obra no encontrada' };
+      serviceError.set(error);
+      return throwError(() => error);
+    }),
     delete: vi.fn(() => of(undefined)),
   };
 
@@ -117,5 +129,25 @@ describe('ArtworkDetail', () => {
     expect(component.notFound()).toBe(true);
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.textContent).toContain('Obra no encontrada');
+  });
+
+  it('should show an error message when the load fails with a non 404 error', async () => {
+    paramMap$.next(convertToParamMap({ id: '500' }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(component.notFound()).toBe(false);
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.textContent).toContain('No se ha podido cargar la obra');
+    expect(compiled.textContent).toContain('Error del servidor');
+  });
+
+  it('should treat an invalid id as not found without calling the service', () => {
+    mockArtworkService.getById.mockClear();
+    paramMap$.next(convertToParamMap({ id: 'abc' }));
+
+    expect(component.notFound()).toBe(true);
+    expect(mockArtworkService.getById).not.toHaveBeenCalled();
   });
 });

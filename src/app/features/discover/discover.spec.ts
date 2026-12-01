@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { signal } from '@angular/core';
 import { of } from 'rxjs';
 import { Discover } from './discover';
 import { Artwork } from '../../shared/models/artwork';
@@ -16,6 +17,8 @@ describe('Discover', () => {
   ];
 
   const mockArtworkService = {
+    loading: signal(false),
+    error: signal(null),
     getPage: () => of({ items: mockArtworks, page: 1, limit: 12, total: mockArtworks.length, totalPages: 1 }),
   };
 

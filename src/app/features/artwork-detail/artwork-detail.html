@@ -30,6 +30,11 @@
         ></div>
         <p>Cargando detalles de la obra...</p>
       </div>
+    } @else if (loadError(); as err) {
+      <div class="flex min-h-[280px] flex-col items-center justify-center gap-[14px] rounded-[20px] bg-ink-card p-6 text-center" role="alert">
+        <h2 class="text-xl font-bold text-ink-main">No se ha podido cargar la obra</h2>
+        <p class="text-ink-muted">{{ err.message }}</p>
+      </div>
     } @else if (notFound() || !artwork()) {
       <div class="flex min-h-[280px] flex-col items-center justify-center gap-[14px] rounded-[20px] bg-ink-card p-6 text-center">
         <h2 class="text-xl font-bold text-ink-main">Obra no encontrada</h2>

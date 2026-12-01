@@ -2,6 +2,7 @@ import { Location } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   ElementRef,
   inject,
@@ -11,6 +12,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { catchError, EMPTY, map, switchMap, tap } from 'rxjs';
 import { Footer } from '../../shared/components/footer/footer';
 import { Navbar } from '../../shared/components/navbar/navbar';
 import { Artwork } from '../../shared/models/artwork';
@@ -33,39 +35,38 @@ export class ArtworkDetail implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly artwork = signal<Artwork | undefined>(undefined);
-  readonly loading = signal(true);
-  readonly notFound = signal(false);
+  readonly loading = this.artworkService.loading;
+  private readonly invalidId = signal(false);
+  /** Id inválido en la URL o la API respondió 404. */
+  readonly notFound = computed(() => this.invalidId() || this.artworkService.error()?.status === 404);
+  /** Error distinto de "no encontrada" al cargar la obra (red, servidor...). */
+  readonly loadError = computed(() => {
+    const error = this.artworkService.error();
+    return !this.artwork() && error && error.status !== 404 ? error : null;
+  });
   readonly isDeleteDialogOpen = signal(false);
 
   readonly deleteDialog = viewChild<ElementRef<HTMLDialogElement>>('deleteDialog');
 
   ngOnInit(): void {
-    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
-      const idParam = params.get('id');
-      const id = idParam ? Number(idParam) : NaN;
-
-      if (!id || isNaN(id)) {
-        this.loading.set(false);
-        this.notFound.set(true);
-        return;
-      }
-
-      this.loading.set(true);
-      this.artworkService
-        .getById(id)
-        .pipe(takeUntilDestroyed(this.destroyRef))
-        .subscribe({
-          next: (art) => {
-            this.artwork.set(art);
-            this.notFound.set(!art);
-            this.loading.set(false);
-          },
-          error: () => {
-            this.notFound.set(true);
-            this.loading.set(false);
-          },
-        });
-    });
+    this.route.paramMap
+      .pipe(
+        map((params) => Number(params.get('id'))),
+        tap((id) => this.invalidId.set(!id || isNaN(id))),
+        switchMap((id) =>
+          this.invalidId()
+            ? EMPTY
+            : this.artworkService.getById(id).pipe(
+                // El servicio guarda el error en error(); aquí solo se vacía la obra
+                catchError(() => {
+                  this.artwork.set(undefined);
+                  return EMPTY;
+                }),
+              ),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((art) => this.artwork.set(art));
   }
 
   goBack(): void {
@@ -113,8 +114,10 @@ export class ArtworkDetail implements OnInit {
     this.artworkService
       .delete(art.id)
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => {
-        this.router.navigate(['/descubrir']);
+      .subscribe({
+        next: () => this.router.navigate(['/descubrir']),
+        // El servicio guarda el error en error(); la vista lo muestra
+        error: () => undefined,
       });
   }
 }

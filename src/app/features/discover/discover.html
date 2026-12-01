@@ -69,9 +69,15 @@
         <app-art-card [artwork]="art" />
       } @empty {
         <div class="col-span-full px-5 py-10 text-center">
-          <p class="font-hand text-[24px] text-ink-primary">
-            No se han encontrado obras que coincidan con tu búsqueda ✧
-          </p>
+          @if (loading()) {
+            <p class="text-ink-muted" role="status">Cargando obras...</p>
+          } @else if (error(); as err) {
+            <p class="text-ink-muted" role="alert">{{ err.message }}</p>
+          } @else {
+            <p class="font-hand text-[24px] text-ink-primary">
+              No se han encontrado obras que coincidan con tu búsqueda ✧
+            </p>
+          }
         </div>
       }
     </div>

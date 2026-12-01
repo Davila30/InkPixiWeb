@@ -30,6 +30,8 @@ export class Home {
   private readonly router = inject(Router);
 
   protected readonly artworks = signal<Artwork[]>([]);
+  protected readonly loading = this.artworkService.loading;
+  protected readonly error = this.artworkService.error;
   readonly searchQuery = signal('');
   readonly selectedCategory = signal<string>('Todas');
   protected readonly showMessagesButton = signal(false);
@@ -39,10 +41,12 @@ export class Home {
 
   constructor() {
     this.artworkService
-      .getPage(0, 12)
+      .getPage({ page: 1, limit: 12 })
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((res) => {
-        this.artworks.set(res.items);
+      .subscribe({
+        next: (res) => this.artworks.set(res.items),
+        // El servicio guarda el error en error(); la vista lo muestra
+        error: () => undefined,
       });
   }
 
