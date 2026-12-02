@@ -70,15 +70,8 @@ export class ArtworkDetail implements OnInit {
   }
 
   goBack(): void {
-    const state = this.location.getState() as { navigationId?: number } | undefined;
-    if (state && typeof state.navigationId === 'number' && state.navigationId > 1) {
-      this.location.back();
-    } else if (typeof window !== 'undefined' && window.history.length > 1) {
-      this.location.back();
-    } else {
-      this.router.navigate(['/descubrir']);
-    }
-  }
+  this.router.navigate(['/descubrir']);
+}
 
   openDeleteModal(): void {
     this.isDeleteDialogOpen.set(true);

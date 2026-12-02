@@ -1,5 +1,5 @@
 <header class="flex min-h-[58px] w-full items-center justify-between bg-[#cbb8e8] px-4 py-2 shadow-[0_2px_10px_rgba(74,59,105,0.08)] min-[681px]:px-9 min-[681px]:py-[10px]">
-  <a class="flex select-none items-center no-underline" routerLink="/" aria-label="InkPixi, volver al inicio">
+  <a class="flex select-none items-center no-underline" routerLink="/home" aria-label="InkPixi, volver al inicio">
     <img src="/inkPixLogo.png" alt="InkPixi Logo" class="block h-[100px] w-auto object-contain" />
   </a>
 
@@ -40,6 +40,17 @@
     >
       Perfil
     </a>
+
+    @if (auth.isAuthenticated()) {
+      <a
+        routerLink="/obras/nueva"
+        routerLinkActive="bg-white text-[#543575] shadow-[0_2px_6px_rgba(0,0,0,0.08)]"
+        class="rounded-[20px] px-[10px] py-[5px] text-[12px] font-bold text-[#342d3b] no-underline transition-all duration-200 ease-in-out hover:bg-white/50 hover:text-[#543575] min-[681px]:px-4 min-[681px]:py-[6px] min-[681px]:text-[13px]"
+      >
+        Publicar
+      </a>
+    }
+    
   </nav>
 
   <div class="flex items-center gap-2 whitespace-nowrap text-[13px] font-bold text-[#342d3b]">

@@ -1,7 +1,10 @@
 import {
+  AfterViewInit,
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
+  ViewChild,
   computed,
   inject,
   signal,
@@ -23,19 +26,35 @@ import { ArtworkService } from '../../shared/services/artwork.service';
     class: 'block min-h-screen',
   },
 })
-export class Discover {
+export class Discover implements AfterViewInit {
   private readonly artworkService = inject(ArtworkService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute);
 
+  @ViewChild('scrollSentinel') private scrollSentinel?: ElementRef<HTMLElement>;
+
   protected readonly artworks = signal<Artwork[]>([]);
   protected readonly loading = this.artworkService.loading;
   protected readonly error = this.artworkService.error;
+
+  // Estado de paginación para scroll infinito
+  protected readonly currentPage = signal(1);
+  protected readonly totalPages = signal(1);
+  protected readonly hasMorePages = computed(() => this.currentPage() < this.totalPages());
+  private isFetchingPage = false;
+
   readonly searchQuery = signal('');
   readonly selectedCategory = signal<string>('Todas');
   readonly isFilterOpen = signal(false);
 
-  readonly categories = ['Todas', 'Escenarios', 'Personajes', 'Criaturas'] as const;
+  readonly categories = [
+    'Todas',
+    'Escenarios',
+    'Personajes',
+    'Criaturas',
+    'Retratos',
+    'Diseño de personaje',
+  ] as const;
 
   readonly filteredArtworks = computed(() => {
     const query = this.searchQuery().trim().toLowerCase();
@@ -63,13 +82,44 @@ export class Discover {
         }
       });
 
+    this.loadPage(1, true);
+  }
+
+  ngAfterViewInit(): void {
+    const sentinel = this.scrollSentinel?.nativeElement;
+    if (!sentinel) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const isVisible = entries.some((entry) => entry.isIntersecting);
+        if (isVisible && this.hasMorePages() && !this.isFetchingPage) {
+          this.loadPage(this.currentPage() + 1);
+        }
+      },
+      { rootMargin: '200px' },
+    );
+
+    observer.observe(sentinel);
+    this.destroyRef.onDestroy(() => observer.disconnect());
+  }
+
+  private loadPage(page: number, reset = false): void {
+    if (this.isFetchingPage) return;
+    this.isFetchingPage = true;
+
     this.artworkService
-      .getPage({ page: 1, limit: 12 })
+      .getPage({ page, limit: 12, order: 'desc' })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (res) => this.artworks.set(res.items),
-        // El servicio guarda el error en error(); la vista lo muestra
-        error: () => undefined,
+        next: (res) => {
+          this.currentPage.set(res.page);
+          this.totalPages.set(res.totalPages);
+          this.artworks.update((prev) => (reset ? res.items : [...prev, ...res.items]));
+          this.isFetchingPage = false;
+        },
+        error: () => {
+          this.isFetchingPage = false;
+        },
       });
   }
 

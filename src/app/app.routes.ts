@@ -3,7 +3,7 @@ import { authGuard } from './guards/auth.guard';
 import { guestGuard } from './guards/guest.guard';
 
 export const routes: Routes = [
-  { path: '', redirectTo: 'login', pathMatch: 'full' },
+  { path: '', redirectTo: 'home', pathMatch: 'full' },
   {
     path: 'home',
     title: 'Inicio · InkPixi',
@@ -58,6 +58,24 @@ export const routes: Routes = [
     title: 'Perfil · InkPixi',
     loadComponent: () =>
       import('./features/profile/profile').then((module) => module.Profile),
+    canActivate: [authGuard],
+  },
+  {
+    path: 'obras/nueva',
+    title: 'Publicar obra · InkPixi',
+    loadComponent: () =>
+      import('./shared/components/artwork-form/artwork-form').then(
+        (module) => module.ArtworkForm,
+      ),
+    canActivate: [authGuard],
+  },
+  {
+    path: 'obras/:id/editar',
+    title: 'Editar obra · InkPixi',
+    loadComponent: () =>
+      import('./shared/components/artwork-form/artwork-form').then(
+        (module) => module.ArtworkForm,
+      ),
     canActivate: [authGuard],
   },
   {
