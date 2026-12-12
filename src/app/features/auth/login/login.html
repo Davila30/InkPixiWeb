@@ -12,15 +12,13 @@
           <h2 class="mt-[9px] mb-2 text-[30px] tracking-[-0.04em] text-[#463151]">Inicia sesión</h2>
           <p class="mb-8 text-[13px] leading-[1.6] text-[#8a818d]">Entra en tu espacio creativo y sigue donde lo dejaste.</p>
 
-          <form class="flex flex-col" [formGroup]="form" (ngSubmit)="submit()">
+          <form class="flex flex-col">
             <label for="login-email" class="mb-2 text-[12px] font-bold text-[#55485d]">Correo electrónico</label>
             <input
               id="login-email"
               type="email"
               placeholder="hola@ejemplo.com"
               autocomplete="email"
-              formControlName="email"
-              [attr.aria-invalid]="form.controls.email.touched && form.controls.email.invalid"
               class="mb-5 h-[46px] w-full rounded-[9px] border border-[#e8e1eb] bg-[#fcfafc] px-[14px] text-[13px] text-[#423649] outline-none transition-[border-color,box-shadow] duration-160 ease-in-out placeholder:text-[#b2aab5] focus:border-[#9c72bd] focus:shadow-[0_0_0_3px_#9c72bd20] aria-[invalid=true]:border-[#c65e78] motion-reduce:transition-none"
             />
 
@@ -30,19 +28,13 @@
               type="password"
               placeholder="Tu contraseña"
               autocomplete="current-password"
-              formControlName="password"
-              [attr.aria-invalid]="form.controls.password.touched && form.controls.password.invalid"
               class="mb-5 h-[46px] w-full rounded-[9px] border border-[#e8e1eb] bg-[#fcfafc] px-[14px] text-[13px] text-[#423649] outline-none transition-[border-color,box-shadow] duration-160 ease-in-out placeholder:text-[#b2aab5] focus:border-[#9c72bd] focus:shadow-[0_0_0_3px_#9c72bd20] aria-[invalid=true]:border-[#c65e78] motion-reduce:transition-none"
             />
 
-            @if (errorMessage()) {
-              <p role="alert" class="mb-4 text-[13px] text-[#c65e78]">{{ errorMessage() }}</p>
-            }
-
             <button
               class="mt-[6px] min-h-[46px] cursor-pointer rounded-[24px] border-0 bg-[#8052b2] text-[13px] font-bold text-white shadow-[0_8px_18px_#8052b233] transition-[background,transform] duration-160 ease-in-out hover:-translate-y-px hover:bg-[#70449f] focus-visible:outline-3 focus-visible:outline-offset-[3px] focus-visible:outline-[#b995d3] motion-reduce:transition-none"
-              type="submit"
-              [disabled]="submitting()"
+              type="button"
+              (click)="login()"
             >
               Iniciar sesión
             </button>
