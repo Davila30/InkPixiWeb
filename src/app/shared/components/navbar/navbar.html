@@ -41,24 +41,28 @@
       Perfil
     </a>
 
-    @if (auth.isAuthenticated()) {
-      <a
-        routerLink="/obras/nueva"
-        routerLinkActive="bg-white text-[#543575] shadow-[0_2px_6px_rgba(0,0,0,0.08)]"
-        class="rounded-[20px] px-[10px] py-[5px] text-[12px] font-bold text-[#342d3b] no-underline transition-all duration-200 ease-in-out hover:bg-white/50 hover:text-[#543575] min-[681px]:px-4 min-[681px]:py-[6px] min-[681px]:text-[13px]"
-      >
-        Publicar
-      </a>
-    }
-    
   </nav>
 
   <div class="flex items-center gap-2 whitespace-nowrap text-[13px] font-bold text-[#342d3b]">
-    <span
-      class="size-[10px] rounded-full"
-      [class]="auth.isAuthenticated() ? 'bg-[#3d8154] shadow-[0_0_0_3px_rgba(61,129,84,0.12)]' : 'bg-[#a84848] shadow-[0_0_0_3px_rgba(168,72,72,0.12)]'"
-      aria-hidden="true"
-    ></span>
-    {{ auth.isAuthenticated() ? 'Sesión iniciada' : 'Sin sesión' }}
+    @if (auth.authenticated()) {
+      <button
+        type="button"
+        (click)="logout()"
+        aria-label="Cerrar sesión"
+        title="Cerrar sesión"
+        class="flex cursor-pointer items-center justify-center rounded-[20px] border-0 bg-transparent px-[10px] py-[5px] transition-all duration-200 ease-in-out hover:bg-white/50 min-[681px]:px-4 min-[681px]:py-[6px]"
+      >
+        <img src="/logout_24dp_634FA2_FILL0_wght400_GRAD0_opsz24.svg" alt="" aria-hidden="true" class="size-6" />
+        
+      </button>
+    } @else {
+      <a
+        routerLink="/login"
+        routerLinkActive="bg-white text-[#543575] shadow-[0_2px_6px_rgba(0,0,0,0.08)]"
+        class="rounded-[20px] px-[10px] py-[5px] text-[12px] font-bold text-[#342d3b] no-underline transition-all duration-200 ease-in-out hover:bg-white/50 hover:text-[#543575] min-[681px]:px-4 min-[681px]:py-[6px] min-[681px]:text-[13px]"
+      >
+        Entrar / Registro
+      </a>
+    }
   </div>
 </header>
