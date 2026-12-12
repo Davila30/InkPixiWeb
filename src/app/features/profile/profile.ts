@@ -6,6 +6,7 @@ import { Footer } from '../../shared/components/footer/footer';
 import { Navbar } from '../../shared/components/navbar/navbar';
 import { ArtistProfile } from '../../shared/models/artist-profile';
 import { ArtistService } from '../../shared/services/artist.service';
+import { AuthService } from '../../services/auth';
 
 @Component({
   selector: 'app-profile',
@@ -18,6 +19,7 @@ import { ArtistService } from '../../shared/services/artist.service';
 })
 export class Profile {
   private readonly artistService = inject(ArtistService);
+  protected readonly auth = inject(AuthService);
 
   protected readonly artist = signal<ArtistProfile | undefined>(undefined);
   protected readonly loading = this.artistService.loading;

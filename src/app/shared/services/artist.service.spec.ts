@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 import { ArtistService } from './artist.service';
@@ -5,11 +7,17 @@ import { PortfolioService } from './portfolio.service';
 
 describe('ArtistService', () => {
   let service: ArtistService;
+  let http: HttpTestingController;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({});
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
     service = TestBed.inject(ArtistService);
+    http = TestBed.inject(HttpTestingController);
   });
+
+  afterEach(() => http.verify());
 
   it('should return the current user', async () => {
     const artist = await firstValueFrom(service.getCurrent());
@@ -34,12 +42,25 @@ describe('ArtistService', () => {
     expect(page.items.every((item) => item.authorId === 2)).toBe(true);
   });
 
-  it('should build the profile with portfolio and the 6 latest artworks', async () => {
-    const profile = await firstValueFrom(service.getProfile());
-    expect(profile.username).toBe('MainYuumi');
-    expect(profile.portfolio.title).toBe('Un vistazo a mis mundos');
-    expect(profile.portfolio.artworks.length).toBe(6);
-    expect(profile.portfolio.artworks.map((item) => item.title)).toContain('Huellas');
+  it('should build the logged user profile from /api/users/me', async () => {
+    const profilePromise = firstValueFrom(service.getProfile());
+
+    const req = http.expectOne('/api/users/me');
+    expect(req.request.method).toBe('GET');
+    req.flush({
+      id: 9,
+      username: 'nuevo_usuario',
+      fullName: 'Usuario Nuevo',
+      avatarUrl: null,
+      location: null,
+      portfolio: null,
+      artworks: [],
+    });
+
+    const profile = await profilePromise;
+    expect(profile.username).toBe('nuevo_usuario');
+    expect(profile.portfolio.title).toBeNull();
+    expect(profile.portfolio.artworks).toEqual([]);
   });
 
   it('should build the profile of another artist by username', async () => {
