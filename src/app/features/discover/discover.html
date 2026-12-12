@@ -63,6 +63,7 @@
   </section>
 
   <!-- Galería de obras -->
+  <!-- Galería de obras -->
   <section>
     <div class="grid grid-cols-1 gap-5 min-[481px]:grid-cols-[repeat(auto-fit,minmax(230px,1fr))]">
       @for (art of filteredArtworks(); track art.id) {
@@ -79,6 +80,23 @@
             </p>
           }
         </div>
+      }
+    </div>
+
+    <!-- Centinela de scroll infinito -->
+    <div #scrollSentinel class="mt-8 flex min-h-[48px] items-center justify-center text-center">
+      @if (loading() && artworks().length > 0) {
+        <div class="flex items-center gap-2.5 text-[14px] font-semibold text-ink-primary" role="status">
+          <span
+            class="h-5 w-5 animate-spin rounded-full border-2 border-[#7b5294]/25 border-t-ink-primary"
+            aria-hidden="true"
+          ></span>
+          <span>Cargando más obras...</span>
+        </div>
+      } @else if (!hasMorePages() && filteredArtworks().length > 0) {
+        <p class="font-hand text-[22px] text-ink-muted">
+          Has llegado al final de la galería ✧
+        </p>
       }
     </div>
   </section>
