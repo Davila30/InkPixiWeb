@@ -1,6 +1,4 @@
-import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { AuthPanel } from '../../../shared/components/auth-panel/auth-panel';
 import { Footer } from '../../../shared/components/footer/footer';
@@ -8,7 +6,7 @@ import { AuthService } from '../../../services/auth';
 
 @Component({
   selector: 'app-login',
-  imports: [ReactiveFormsModule, RouterLink, AuthPanel, Footer],
+  imports: [RouterLink, AuthPanel, Footer],
   templateUrl: './login.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
@@ -18,33 +16,9 @@ import { AuthService } from '../../../services/auth';
 export class Login {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
-  private readonly fb = inject(FormBuilder);
 
-  readonly form = this.fb.nonNullable.group({
-    email: ['', [Validators.required, Validators.email]],
-    password: ['', Validators.required],
-  });
-
-  readonly submitting = signal(false);
-  readonly errorMessage = signal<string | null>(null);
-
-  submit(): void {
-    if (this.form.invalid) {
-      this.form.markAllAsTouched();
-      const { email, password } = this.form.getRawValue();
-      this.errorMessage.set(!email.trim() || !password ? 'Debe rellenar los campos' : null);
-      return;
-    }
-
-    this.submitting.set(true);
-    this.errorMessage.set(null);
-
-    this.auth.login(this.form.getRawValue()).subscribe({
-      next: () => void this.router.navigate(['/home']),
-      error: (error: HttpErrorResponse) => {
-        this.errorMessage.set(error.error?.message ?? 'No se pudo iniciar sesión');
-        this.submitting.set(false);
-      },
-    });
+  login(): void {
+    this.auth.login();
+    void this.router.navigate(['/dashboard']);
   }
 }
