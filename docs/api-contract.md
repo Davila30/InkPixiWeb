@@ -1,77 +1,34 @@
-# Contrato REST de InkPixi (borrador v0.1)
+# Contrato REST de InkPixi
 
-Base URL: `/api`. Formato: JSON. Autenticación: `Authorization: Bearer <JWT>` (pendiente de implementar).
+Este archivo era un **borrador (v0.1)** del contrato que se hizo en la web antes de tener backend. Ya no se usa.
 
-## Convenciones
+El contrato oficial está en el repositorio del backend:
 
-- **Paginación** (`GET` de listas): query `page` (empieza en **1**) y `limit` (por defecto 10). Respuesta `PaginatedResponse<T>`.
-- **Orden**: query opcional `order=asc|desc` (por defecto `asc`).
-- **Errores**: todos los errores devuelven `ApiError` con el código HTTP correspondiente (400, 401, 404, 409, 500).
+**InkPixiBackend → `docs/api-contract.md`**
 
-```jsonc
-// PaginatedResponse<T>
-{ "items": [], "page": 1, "limit": 10, "total": 54, "totalPages": 6 }
+Allí están todas las rutas, los datos de cada obra, la respuesta paginada, el formato de los errores y los códigos HTTP. Si hay que cambiar algo de la API se cambia **solo allí**, para no tener dos versiones distintas.
 
-// ApiError
-{ "status": 404, "message": "Obra no encontrada", "details": ["..."] } // details es opcional
+## Diferencias con el borrador antiguo
+
+| Borrador v0.1 (web) | Contrato oficial (backend) |
+|---|---|
+| Lista paginada con `items` | Lista paginada con `data` |
+| Una categoría por obra (`category`) | Varias categorías por obra (`categories: string[]`) |
+| `description` siempre es texto | `description` puede ser `null` |
+| Error con `status`, `message` y `details` | Error con `status`, `message` y, si hay fallos por campo, `errors: [{ field, message }]` |
+| Rutas sin `/api` | Todas las rutas empiezan por `/api` (por ejemplo `GET /api/artworks`) |
+
+## Cómo lo adapta la web
+
+Los componentes siguen usando los modelos de `src/app/shared/models`. Los que traducen son los servicios:
+
+- Las peticiones van a `/api/...`. Con `npm start` el proxy (`proxy.config.json`) las manda al backend en `http://localhost:3000`.
+- `ArtworkService` pasa cada obra de la API al modelo `Artwork`:
+
+```ts
+description: dto.description ?? '',
+category: dto.categories[0] ?? 'Sin categoría',
 ```
 
-## Modelos
-
-### Artwork (tabla `Image`)
-
-| Campo | Tipo | Origen en la BD |
-|---|---|---|
-| `id` | number | `Image.id` |
-| `title` | string | `Image.title` |
-| `description` | string | `Image.description` (null en BD → `""`) |
-| `imageUrl` | string \| null | `Image.url` |
-| `author` | string | `User.fullName` del autor |
-| `authorId` | number | `Image.userId` |
-| `category` | string | nombre de la primera categoría (`ImageCategory` → `Category.name`) |
-| `price` | number \| null | `Image.price` (null = no está a la venta) |
-| `likes` | number | nº de `Favorite` con `type = FAVORITE` de esa imagen |
-
-### Artist (tabla `User`, sin email ni contraseña)
-
-| Campo | Tipo | Origen en la BD |
-|---|---|---|
-| `id` | number | `User.id` |
-| `username` | string | `User.username` |
-| `fullName` | string | `User.fullName` |
-| `avatarUrl` | string \| null | `User.avatarUrl` |
-| `location` | string \| null | `User.location` |
-
-### Portfolio (tabla `Portfolio`, 1:1 con `User`)
-
-| Campo | Tipo | Origen en la BD |
-|---|---|---|
-| `id` | number | `Portfolio.id` |
-| `userId` | number | `Portfolio.userId` |
-| `title` | string \| null | `Portfolio.title` |
-| `description` | string \| null | `Portfolio.description` |
-
-## Endpoints
-
-| Método | Ruta | Descripción | Respuesta |
-|---|---|---|---|
-| GET | `/artworks?page&limit&authorId&order` | Lista paginada de obras (filtra por autor) | `PaginatedResponse<Artwork>` |
-| GET | `/artworks/:id` | Detalle de una obra | `Artwork` (404 si no existe) |
-| POST | `/artworks` | Crea una obra del usuario autenticado | `Artwork` (201) |
-| PATCH | `/artworks/:id` | Edita título, descripción, imagen, categoría o precio | `Artwork` |
-| DELETE | `/artworks/:id` | Elimina una obra | 204 sin cuerpo |
-| GET | `/users/me` | Artista autenticado | `Artist` |
-| GET | `/artists/:username` | Perfil público de un artista | `Artist` (404 si no existe) |
-| GET | `/artists/:id/portfolio` | Portfolio del artista | `Portfolio` (404 si no tiene) |
-
-Cuerpo de `POST /artworks` y `PATCH /artworks/:id` (`ArtworkInput`; en PATCH todos los campos son opcionales):
-
-```json
-{ "title": "Sol y nube", "description": "...", "imageUrl": "https://...", "category": "Escenarios", "price": null }
-```
-
-## Pendiente de cerrar con el equipo
-
-- Búsqueda y filtro por categoría en servidor (`q`, `category`): por ahora se filtra en el cliente.
-- Subida real de imágenes (multipart + Cloudinary o Supabase Storage).
-- Si `category` pasa a ser una lista (`categories: string[]`), porque en la BD la relación es N:M.
+- La respuesta paginada se pasa de `data` a `items`, así los componentes no cambian.
+- Los errores de `HttpClient` se pasan a `ApiError` con el `status` y el `message` que manda el backend.
