@@ -50,6 +50,14 @@ export class Register {
     { validators: passwordsMatch },
   );
 
+  // True si el campo tiene ese error y el usuario ya lo ha tocado o ha escrito algo.
+  // Sirve para enseñar el mensaje debajo de cada campo mientras se escribe.
+  hasError(field: string, error: string): boolean {
+    const control = this.form.get(field);
+    if (!control) return false;
+    return (control.touched || control.dirty) && control.hasError(error);
+  }
+
   readonly submitting = signal(false);
   readonly errorMessage = signal<string | null>(null);
 
