@@ -27,7 +27,7 @@
           class="absolute top-[calc(100%+6px)] left-0 z-50 flex min-w-[160px] flex-col rounded-[8px] border border-[#e2d9ec] bg-white p-[6px] shadow-[0_4px_16px_rgba(0,0,0,0.15)]"
           role="listbox"
         >
-          @for (cat of categories; track cat) {
+          @for (cat of categories(); track cat) {
             <button
               type="button"
               class="cursor-pointer rounded-[4px] border-0 px-3 py-2 text-left text-[13px]"
@@ -45,28 +45,26 @@
 
     <input
       type="text"
-      placeholder="Buscar por título, autor o categoría..."
+      placeholder="Buscar por título o descripción..."
       class="w-[min(100%,380px)] border-0 border-b border-[#777] bg-transparent px-1 py-[6px] text-[15px] text-ink-main outline-none focus:border-b-ink-primary min-[701px]:w-[380px]"
       [value]="searchQuery()"
       (input)="onSearch($event)"
+      (keydown.enter)="search($event)"
       aria-label="Buscar obras"
     />
     <button
-      type="submit"
+      type="button"
       class="cursor-pointer rounded-[6px] border-0 bg-[#8051bc] px-4 py-2 font-bold text-white hover:bg-[#6d40aa]"
-
-      (click)="searchQuery()"
-
+      (click)="search()"
     >
-    Buscar
+      Buscar
     </button>
   </section>
 
   <!-- Galería de obras -->
-  <!-- Galería de obras -->
   <section>
     <div class="grid grid-cols-1 gap-5 min-[481px]:grid-cols-[repeat(auto-fit,minmax(230px,1fr))]">
-      @for (art of filteredArtworks(); track art.id) {
+      @for (art of artworks(); track art.id) {
         <app-art-card [artwork]="art" />
       } @empty {
         <div class="col-span-full px-5 py-10 text-center">
@@ -93,7 +91,7 @@
           ></span>
           <span>Cargando más obras...</span>
         </div>
-      } @else if (!hasMorePages() && filteredArtworks().length > 0) {
+      } @else if (!hasMorePages() && artworks().length > 0) {
         <p class="font-hand text-[22px] text-ink-muted">
           Has llegado al final de la galería ✧
         </p>

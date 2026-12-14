@@ -11,11 +11,13 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { ArtCard } from '../../shared/components/art-card/art-card';
 import { Footer } from '../../shared/components/footer/footer';
 import { Navbar } from '../../shared/components/navbar/navbar';
 import { Artwork } from '../../shared/models/artwork';
 import { ArtworkService } from '../../shared/services/artwork.service';
+import { CategoryService } from '../../shared/services/category.service';
 
 @Component({
   selector: 'app-discover',
@@ -28,6 +30,7 @@ import { ArtworkService } from '../../shared/services/artwork.service';
 })
 export class Discover implements AfterViewInit {
   private readonly artworkService = inject(ArtworkService);
+  private readonly categoryService = inject(CategoryService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute);
 
@@ -42,52 +45,39 @@ export class Discover implements AfterViewInit {
   protected readonly totalPages = signal(1);
   protected readonly hasMorePages = computed(() => this.currentPage() < this.totalPages());
   private isFetchingPage = false;
+  // Petición en curso, para poder cancelarla si el usuario cambia el filtro
+  private currentRequest?: Subscription;
 
   readonly searchQuery = signal('');
   readonly selectedCategory = signal<string>('Todas');
   readonly isFilterOpen = signal(false);
 
-  readonly categories = [
-    'Todas',
-    'Escenarios',
-    'Personajes',
-    'Criaturas',
-    'Retratos',
-    'Diseño de personaje',
-  ] as const;
-
-  readonly filteredArtworks = computed(() => {
-    const query = this.searchQuery().trim().toLowerCase();
-    const category = this.selectedCategory();
-    const list = this.artworks();
-
-    return list.filter((art) => {
-      const matchesCategory = category === 'Todas' || art.category === category;
-      const matchesQuery =
-        !query ||
-        art.title.toLowerCase().includes(query) ||
-        art.author.toLowerCase().includes(query) ||
-        art.category.toLowerCase().includes(query);
-
-      return matchesCategory && matchesQuery;
-    });
-  });
+  // Las categorías vienen de GET /api/categories; 'Todas' es para quitar el filtro
+  readonly categories = signal<string[]>(['Todas']);
 
   constructor() {
     this.route.queryParams
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((params) => {
-        if (params['q']) {
-          this.searchQuery.set(params['q']);
-        }
+        // Si llega una búsqueda desde Home se usa; cada vez se pide la página 1 a la API
+        this.searchQuery.set(params['q'] ?? '');
+        this.loadPage(1, true);
       });
 
-    this.loadPage(1, true);
+    this.categoryService
+      .getAll()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (names) => this.categories.set(['Todas', ...names]),
+        // Si fallan las categorías se queda solo 'Todas' y la galería sigue funcionando
+        error: () => undefined,
+      });
   }
 
   ngAfterViewInit(): void {
     const sentinel = this.scrollSentinel?.nativeElement;
-    if (!sentinel) return;
+    // En los tests no existe IntersectionObserver
+    if (!sentinel || typeof IntersectionObserver === 'undefined') return;
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -103,12 +93,26 @@ export class Discover implements AfterViewInit {
     this.destroyRef.onDestroy(() => observer.disconnect());
   }
 
+  // Pide una página a la API con la búsqueda y la categoría elegidas.
+  // reset = true vacía la galería (cuando cambia el filtro); si no, añade las obras al final.
   private loadPage(page: number, reset = false): void {
-    if (this.isFetchingPage) return;
+    if (this.isFetchingPage && !reset) return;
+    // Si cambia el filtro se cancela la petición anterior para que no se mezclen las obras
+    this.currentRequest?.unsubscribe();
     this.isFetchingPage = true;
 
-    this.artworkService
-      .getPage({ page, limit: 12, order: 'desc' })
+    const category = this.selectedCategory();
+
+    // 'Todas' no se manda a la API: significa sin filtro
+
+    this.currentRequest = this.artworkService
+      .getPage({
+        page,
+        limit: 12,
+        order: 'desc',
+        search: this.searchQuery().trim(),
+        category: category === 'Todas' ? undefined : category,
+      })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res) => {
@@ -127,13 +131,21 @@ export class Discover implements AfterViewInit {
     this.isFilterOpen.update((open) => !open);
   }
 
+  // Al elegir una categoría se cierra el menú y se vuelve a pedir la página 1
   selectCategory(category: string): void {
     this.selectedCategory.set(category);
     this.isFilterOpen.set(false);
+    this.loadPage(1, true);
   }
 
   onSearch(event: Event): void {
     const input = event.target as HTMLInputElement;
     this.searchQuery.set(input.value);
+  }
+
+  // Se busca al pulsar Enter o el botón Buscar
+  search(event?: Event): void {
+    if (event) event.preventDefault();
+    this.loadPage(1, true);
   }
 }
