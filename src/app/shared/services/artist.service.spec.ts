@@ -2,7 +2,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
+import { createMockArtworkService } from '../mocks/mock-artwork-service';
 import { ArtistService } from './artist.service';
+import { ArtworkService } from './artwork.service';
 import { PortfolioService } from './portfolio.service';
 
 describe('ArtistService', () => {
@@ -11,7 +13,12 @@ describe('ArtistService', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        // Las obras de los artistas simulados salen de los datos de prueba, no de la API
+        { provide: ArtworkService, useValue: createMockArtworkService() },
+      ],
     });
     service = TestBed.inject(ArtistService);
     http = TestBed.inject(HttpTestingController);

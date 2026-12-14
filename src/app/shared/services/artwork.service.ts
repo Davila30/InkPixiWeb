@@ -1,7 +1,8 @@
-import { Injectable } from '@angular/core';
-import { defer, delay, Observable, of, throwError } from 'rxjs';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import { catchError, defer, delay, map, Observable, of, throwError } from 'rxjs';
 import { ApiError } from '../models/api-error';
-import { Artwork, ArtworkInput, ArtworkQuery } from '../models/artwork';
+import { Artwork, ArtworkDto, ArtworkInput, ArtworkPageDto, ArtworkQuery } from '../models/artwork';
 import { PaginatedResponse } from '../models/paginated-response';
 import { buildMockArtworks } from '../mocks/mock-artworks';
 import { RequestState } from './request-state';
@@ -13,50 +14,83 @@ function apiError(status: number, message: string): Observable<never> {
   return throwError(() => ({ status, message }) satisfies ApiError);
 }
 
+/** Pasa el error de HttpClient a nuestro ApiError, con el mensaje que manda el backend. */
+export function toHttpApiError(error: HttpErrorResponse): Observable<never> {
+  if (error.status === 0) {
+    return apiError(0, 'No se ha podido conectar con el servidor');
+  }
+  return apiError(error.status, error.error?.message ?? 'Error inesperado del servidor');
+}
+
+/** Pasa una obra de la API al modelo que usan los componentes. */
+export function toArtwork(dto: ArtworkDto): Artwork {
+  return {
+    id: dto.id,
+    title: dto.title,
+    description: dto.description ?? '',
+    imageUrl: dto.imageUrl,
+    author: dto.author,
+    authorId: dto.authorId,
+    // El componente enseña una sola categoría: la primera
+    category: dto.categories[0] ?? 'Sin categoría',
+    price: dto.price,
+    likes: dto.likes,
+  };
+}
+
 /**
- * Acceso a las obras. Ahora devuelve datos simulados; cuando esté la API real solo hay que cambiar
- * el interior de cada método por una llamada a /artworks (ver docs/api-contract.md).
+ * Acceso a las obras. getPage y getById llaman a la API real (GET /api/artworks).
+ * Crear, editar y borrar siguen simulados aquí.
  */
 @Injectable({ providedIn: 'root' })
 export class ArtworkService {
+  private readonly http = inject(HttpClient);
   private readonly state = new RequestState();
   /** true mientras haya alguna petición de obras en curso. */
   readonly loading = this.state.loading;
   /** Último error de una petición (null si fue bien). */
   readonly error = this.state.error;
 
+  // Lista simulada que usan crear, editar y borrar
   private artworks: Artwork[] = buildMockArtworks();
 
-  /** GET /artworks?page&limit&authorId&order */
+  /** GET /api/artworks?page&limit&search&category&authorId&order */
   getPage(query: ArtworkQuery = {}): Observable<PaginatedResponse<Artwork>> {
-    const { page = 1, limit = 10, authorId, order = 'asc' } = query;
+    // Solo se mandan los parámetros que tienen valor
+    let params = new HttpParams();
+    if (query.page) params = params.set('page', query.page);
+    if (query.limit) params = params.set('limit', query.limit);
+    if (query.search) params = params.set('search', query.search);
+    if (query.category) params = params.set('category', query.category);
+    if (query.authorId) params = params.set('authorId', query.authorId);
+    if (query.order) params = params.set('order', query.order);
 
-    return this.state.track(
-      defer(() => {
-        if (page < 1 || limit < 1) {
-          return apiError(400, 'Los parámetros page y limit deben ser mayores que 0');
-        }
-        const filtered =
-          authorId === undefined ? [...this.artworks] : this.artworks.filter((item) => item.authorId === authorId);
-        if (order === 'desc') {
-          filtered.reverse();
-        }
-        const start = (page - 1) * limit;
-        const items = filtered.slice(start, start + limit).map((item) => ({ ...item }));
-        const total = filtered.length;
-        return of({ items, page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) }).pipe(delay(300));
-      }),
+    const request = this.http.get<ArtworkPageDto>('/api/artworks', { params }).pipe(
+      // La API llama "data" a la lista; los componentes usan "items"
+      map((res) => ({
+        items: res.data.map(toArtwork),
+        page: res.page,
+        limit: res.limit,
+        total: res.total,
+        totalPages: res.totalPages,
+      })),
+      // Si falla, se convierte el error en un mensaje que entiende la pantalla
+      catchError(toHttpApiError),
     );
+
+    // track() marca loading mientras dura y guarda el error si lo hay
+    return this.state.track(request);
   }
 
-  /** GET /artworks/:id (404 si no existe) */
+  /** GET /api/artworks/:id (404 si no existe) */
   getById(id: number): Observable<Artwork> {
-    return this.state.track(
-      defer(() => {
-        const artwork = this.artworks.find((item) => item.id === id);
-        return artwork ? of({ ...artwork }).pipe(delay(150)) : apiError(404, 'Obra no encontrada');
-      }),
+    const request = this.http.get<ArtworkDto>(`/api/artworks/${id}`).pipe(
+      // Se pasa la obra de la API al modelo de los componentes
+      map(toArtwork),
+      catchError(toHttpApiError),
     );
+
+    return this.state.track(request);
   }
 
   /** POST /artworks */
