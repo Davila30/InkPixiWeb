@@ -54,7 +54,17 @@
       </section>
 
       <section id="obras" class="mt-[28px]" aria-labelledby="featured-title">
-        <h2 id="featured-title" class="m-0 mb-3 text-[18px] font-medium text-ink-muted">Obras destacadas</h2>
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h2 id="featured-title" class="m-0 text-[18px] font-medium text-ink-muted">Obras destacadas</h2>
+          @if (auth.authenticated()) {
+            <a
+              routerLink="/obras/nueva"
+              class="inline-flex min-h-[36px] items-center justify-center rounded-[24px] bg-ink-primary px-4 text-[13px] text-white no-underline hover:bg-ink-primary/90 focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-ink-primary"
+            >
+              Publicar obra
+            </a>
+          }
+        </div>
         <div class="rounded-[12px] border border-[#d5ced4] bg-[#fcfaf9] p-[14px] shadow-[0_2px_3px_rgba(41,31,45,0.12)]">
           @if (artist.portfolio.title) {
             <h3 class="m-0 mb-[3px] text-[14px]">{{ artist.portfolio.title }}</h3>
@@ -63,9 +73,36 @@
             Escenarios, personajes y pequeños refugios. Cada pieza tiene una historia detrás.
           </p>
 
+          @if (deleteError(); as msg) {
+            <p class="mb-3 rounded-[8px] border border-[#f5c2c7] bg-[#fef2f2] px-3 py-2 text-[13px] font-medium text-[#842029]" role="alert">
+              {{ msg }}
+            </p>
+          }
           <div class="grid grid-cols-1 gap-4 min-[361px]:grid-cols-2 min-[601px]:grid-cols-[repeat(auto-fill,minmax(220px,1fr))]">
             @for (work of artist.portfolio.artworks; track work.id) {
-              <app-art-card [artwork]="work" />
+              <div class="flex min-w-0 flex-col gap-2">
+                <app-art-card [artwork]="work" class="flex-1" />
+                <!-- Editar y borrar solo aparecen en las obras del usuario con la sesión iniciada -->
+                @if (auth.isOwner(work.authorId)) {
+                  <div class="flex justify-end gap-2">
+                    <a
+                      [routerLink]="['/obras', work.id, 'editar']"
+                      [attr.aria-label]="'Editar ' + work.title"
+                      class="inline-flex cursor-pointer items-center rounded-[8px] border-[1.5px] border-ink-primary bg-transparent px-3 py-[5px] text-[12px] font-semibold text-ink-primary no-underline hover:bg-ink-primary/10"
+                    >
+                      Editar
+                    </a>
+                    <button
+                      type="button"
+                      (click)="askDelete(work)"
+                      [attr.aria-label]="'Eliminar ' + work.title"
+                      class="inline-flex cursor-pointer items-center rounded-[8px] border-[1.5px] border-[#dc3545] bg-transparent px-3 py-[5px] text-[12px] font-semibold text-[#c82333] hover:bg-[#dc3545] hover:text-white"
+                    >
+                      Eliminar
+                    </button>
+                  </div>
+                }
+              </div>
             } @empty {
               <p class="col-span-full py-6 text-center font-hand text-[22px] text-ink-primary">
                 Todavía no hay obras publicadas ✧
@@ -84,8 +121,41 @@
     } @else if (loading()) {
       <p class="py-16 text-center text-ink-muted" role="status">Cargando perfil...</p>
     } @else if (error(); as err) {
-      <p class="py-16 text-center text-ink-muted" role="alert">{{ err.message }}</p>
+      @if (err.status === 401) {
+        <section class="mx-auto mt-16 max-w-[420px] rounded-[20px] bg-ink-card p-6 text-center shadow-[0_2px_3px_rgba(41,31,45,0.12)] min-[601px]:rounded-[28px] min-[601px]:p-8" aria-labelledby="session-required-title">
+          <h1 id="session-required-title" class="m-0 mb-2 text-[18px] leading-[1.2] text-ink-main">Inicia sesión para ver tu perfil</h1>
+          <p class="m-0 mb-6 text-[13px] text-ink-muted">Necesitas una cuenta para acceder a tu perfil de artista.</p>
+          <div class="flex flex-col gap-3 min-[601px]:flex-row min-[601px]:justify-center">
+            <a
+              routerLink="/login"
+              class="inline-flex min-h-[40px] items-center justify-center rounded-[24px] bg-ink-primary px-6 text-[13px] text-white no-underline hover:bg-ink-primary/90 focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-ink-primary"
+            >
+              Iniciar sesión
+            </a>
+            <a
+              routerLink="/register"
+              class="inline-flex min-h-[40px] items-center justify-center rounded-[24px] border border-ink-primary bg-transparent px-6 text-[13px] text-ink-primary no-underline hover:bg-ink-primary/10 focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-ink-primary"
+            >
+              Registrarse
+            </a>
+          </div>
+        </section>
+      } @else {
+        <p class="py-16 text-center text-ink-muted" role="alert">{{ err.message }}</p>
+      }
     }
+
+    <!-- Confirmación de borrado: DELETE solo se llama si el usuario confirma aquí -->
+    <app-confirm-dialog
+      heading="¿Eliminar publicación?"
+      (confirmed)="confirmDelete()"
+      (dismissed)="cancelDelete()"
+    >
+      <p class="m-0">
+        ¿Estás seguro de que deseas eliminar permanentemente <strong>«{{ pendingDelete()?.title }}»</strong>?
+        Esta acción no se puede deshacer y la obra desaparecerá del catálogo.
+      </p>
+    </app-confirm-dialog>
   </main>
 
   <app-footer />
