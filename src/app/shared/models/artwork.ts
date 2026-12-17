@@ -16,8 +16,20 @@ export interface Artwork {
   likes: number;
 }
 
-/** Cuerpo de POST /artworks y PATCH /artworks/:id (en PATCH todos los campos son opcionales). */
-export type ArtworkInput = Pick<Artwork, 'title' | 'description' | 'imageUrl' | 'category' | 'price'>;
+/**
+ * Datos del formulario de obras. Se envían como multipart/form-data (ver docs/api-contract.md).
+ * En PUT todos los campos son opcionales: solo se cambia lo que se envía.
+ */
+export interface ArtworkInput {
+  title: string;
+  description: string;
+  /** null = obra sin precio */
+  price: number | null;
+  /** Nombres de categorías que existen en la API (entre 1 y 5) */
+  categories: string[];
+  /** Imagen: obligatoria al crear y opcional al editar (si no se envía se conserva la actual) */
+  image?: File | null;
+}
 
 /** Parámetros de GET /artworks. La página 1 es la primera. */
 export interface ArtworkQuery {

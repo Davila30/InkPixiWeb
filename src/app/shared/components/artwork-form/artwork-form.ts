@@ -32,6 +32,8 @@ export class ArtworkForm implements OnInit {
   selectedFileName = signal<string | null>(null);
   fileError = signal<string | null>(null);
   previewUrl = signal<string | null>(null);
+  // Imagen que ya tiene la obra en la API (solo en edición)
+  private readonly currentImageUrl = signal<string | null>(null);
 
   feedbackMessage = signal<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -43,13 +45,14 @@ export class ArtworkForm implements OnInit {
     'Diseño de personaje',
   ];
 
-  private readonly allowedMimeTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+  private readonly allowedMimeTypes = ['image/png', 'image/jpeg', 'image/webp'];
   private readonly maxFileSizeBytes = 5 * 1024 * 1024; // 5 MB
 
   artworkForm: FormGroup = this.fb.group({
     title: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(80)]],
     description: ['', [Validators.required, Validators.minLength(15), Validators.maxLength(1000)]],
-    imageUrl: ['', [Validators.required]],
+    // Archivo elegido: obligatorio al crear y opcional al editar (ver ngOnInit)
+    image: [null as File | null, [Validators.required]],
     category: ['', [Validators.required]],
     price: [null, [Validators.min(0), Validators.max(10000)]],
   });
@@ -61,6 +64,9 @@ export class ArtworkForm implements OnInit {
       if (!Number.isNaN(numericId)) {
         this.isEditMode.set(true);
         this.artworkId.set(numericId);
+        // Al editar, si no se elige otra imagen se conserva la actual
+        this.artworkForm.get('image')?.clearValidators();
+        this.artworkForm.get('image')?.updateValueAndValidity();
         this.loadArtworkData(numericId);
       }
     }
@@ -73,11 +79,11 @@ export class ArtworkForm implements OnInit {
         this.artworkForm.patchValue({
           title: artwork.title,
           description: artwork.description,
-          imageUrl: artwork.imageUrl ?? '',
           category: artwork.category,
           price: artwork.price ?? null,
         });
         if (artwork.imageUrl) {
+          this.currentImageUrl.set(artwork.imageUrl);
           this.previewUrl.set(artwork.imageUrl);
           this.selectedFileName.set('Imagen actual de la publicación');
         }
@@ -126,43 +132,45 @@ export class ArtworkForm implements OnInit {
   }
 
   private processFile(file: File): void {
-    const imageControl = this.artworkForm.get('imageUrl');
+    const imageControl = this.artworkForm.get('image');
     imageControl?.markAsTouched();
     imageControl?.markAsDirty();
 
     if (!this.allowedMimeTypes.includes(file.type)) {
-      this.fileError.set('Formato no válido. Sube una imagen PNG, JPG, WEBP o GIF.');
+      this.fileError.set('Formato no válido. Sube una imagen PNG, JPG o WEBP.');
       this.selectedFile.set(null);
+      imageControl?.setValue(null);
       return;
     }
 
     if (file.size > this.maxFileSizeBytes) {
       this.fileError.set('El archivo supera el límite de 5 MB.');
       this.selectedFile.set(null);
+      imageControl?.setValue(null);
       return;
     }
 
     this.fileError.set(null);
     this.selectedFile.set(file);
     this.selectedFileName.set(file.name);
+    // El control guarda el archivo: se envía tal cual al backend (multipart), sin convertirlo a texto
+    imageControl?.setValue(file);
 
+    // Solo para la vista previa
     const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = reader.result as string;
-      this.previewUrl.set(dataUrl);
-      imageControl?.setValue(dataUrl);
-    };
+    reader.onload = () => this.previewUrl.set(reader.result as string);
     reader.readAsDataURL(file);
   }
 
   removeImage(): void {
     this.selectedFile.set(null);
-    this.selectedFileName.set(null);
-    this.previewUrl.set(null);
     this.fileError.set(null);
-
-    const imageControl = this.artworkForm.get('imageUrl');
-    imageControl?.setValue('');
+    // En edición, quitar el archivo nuevo vuelve a la imagen que ya tenía la obra
+    const current = this.currentImageUrl();
+    this.previewUrl.set(current);
+    this.selectedFileName.set(current ? 'Imagen actual de la publicación' : null);
+    const imageControl = this.artworkForm.get('image');
+    imageControl?.setValue(null);
     imageControl?.markAsTouched();
     imageControl?.markAsDirty();
   }
@@ -201,9 +209,10 @@ export class ArtworkForm implements OnInit {
     const payload: ArtworkInput = {
       title: rawValue.title.trim(),
       description: rawValue.description.trim(),
-      imageUrl: rawValue.imageUrl,
-      category: rawValue.category,
       price: rawValue.price !== null && rawValue.price !== '' ? Number(rawValue.price) : null,
+      categories: [rawValue.category],
+      // Solo hay archivo si se ha elegido uno (en edición, si no, se conserva la imagen actual)
+      image: this.selectedFile(),
     };
 
     const currentId = this.artworkId();

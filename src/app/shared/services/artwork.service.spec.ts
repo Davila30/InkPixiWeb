@@ -140,24 +140,63 @@ describe('ArtworkService', () => {
     expect(service.loading()).toBe(false);
   });
 
-  // Crear, editar y borrar siguen simulados
-  it('should create an artwork with id, author and 0 likes', async () => {
-    const created = await firstValueFrom(
-      service.create({ title: 'Nueva', description: 'Desc', imageUrl: null, category: 'Escenarios', price: 10 }),
+  it('should POST a multipart form with the fields, the categories and the image file', async () => {
+    const image = new File(['img'], 'obra.png', { type: 'image/png' });
+    const promise = firstValueFrom(
+      service.create({ title: 'Nueva', description: 'Una descripción', price: 12.5, categories: ['Boceto', 'Retrato'], image }),
     );
-    expect(created.id).toBe(55);
-    expect(created.authorId).toBe(1);
-    expect(created.likes).toBe(0);
+    const req = http.expectOne('/api/artworks');
+    expect(req.request.method).toBe('POST');
+    const body = req.request.body as FormData;
+    expect(body instanceof FormData).toBe(true);
+    expect(body.get('title')).toBe('Nueva');
+    expect(body.get('description')).toBe('Una descripción');
+    expect(body.get('price')).toBe('12.5');
+    expect(body.getAll('categories')).toEqual(['Boceto', 'Retrato']);
+    expect((body.get('image') as File).name).toBe('obra.png');
+    req.flush(dto, { status: 201, statusText: 'Created' });
+    expect((await promise).id).toBe(1);
   });
 
-  it('should update an artwork', async () => {
-    const updated = await firstValueFrom(service.update(1, { title: 'Otro título', price: 99 }));
+  it('should send an empty price when the artwork has no price', () => {
+    service.create({ title: 'Nueva', description: 'Desc', price: null, categories: ['Boceto'], image: null }).subscribe();
+    const req = http.expectOne('/api/artworks');
+    const body = req.request.body as FormData;
+    expect(body.get('price')).toBe('');
+    expect(body.has('image')).toBe(false);
+    req.flush(dto);
+  });
+
+  it('should PUT only the changes and keep the image out when it does not change', async () => {
+    const promise = firstValueFrom(service.update(1, { title: 'Otro título', price: 99 }));
+    const req = http.expectOne('/api/artworks/1');
+    expect(req.request.method).toBe('PUT');
+    const body = req.request.body as FormData;
+    expect(body.get('title')).toBe('Otro título');
+    expect(body.get('price')).toBe('99');
+    expect(body.has('description')).toBe(false);
+    expect(body.has('categories')).toBe(false);
+    expect(body.has('image')).toBe(false);
+    req.flush({ ...dto, title: 'Otro título', price: 99 });
+    const updated = await promise;
     expect(updated.title).toBe('Otro título');
     expect(updated.price).toBe(99);
   });
 
-  it('should delete an artwork only once', async () => {
-    await firstValueFrom(service.delete(2));
-    await expect(firstValueFrom(service.delete(2))).rejects.toMatchObject({ status: 404 });
+  it('should DELETE an artwork and accept the empty 204 response', async () => {
+    const promise = firstValueFrom(service.delete(2));
+    const req = http.expectOne('/api/artworks/2');
+    expect(req.request.method).toBe('DELETE');
+    req.flush(null, { status: 204, statusText: 'No Content' });
+    expect(await promise).toBeUndefined();
+  });
+
+  it('should expose 403 when the artwork belongs to another user', async () => {
+    const promise = firstValueFrom(service.delete(2)).catch((e: ApiError) => e);
+    http
+      .expectOne('/api/artworks/2')
+      .flush({ status: 403, message: 'No tienes permiso para modificar esta obra' }, { status: 403, statusText: 'Forbidden' });
+    expect(await promise).toEqual({ status: 403, message: 'No tienes permiso para modificar esta obra' });
+    expect(service.error()?.status).toBe(403);
   });
 });
