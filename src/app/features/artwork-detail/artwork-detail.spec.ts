@@ -7,6 +7,7 @@ import { ArtworkDetail } from './artwork-detail';
 import { ApiError } from '../../shared/models/api-error';
 import { Artwork } from '../../shared/models/artwork';
 import { ArtworkService } from '../../shared/services/artwork.service';
+import { AuthService } from '../../services/auth';
 
 describe('ArtworkDetail', () => {
   let component: ArtworkDetail;
@@ -26,6 +27,15 @@ describe('ArtworkDetail', () => {
   };
 
   const paramMap$ = new BehaviorSubject(convertToParamMap({ id: '1' }));
+  // Id del usuario con la sesión iniciada (la obra de prueba es del usuario 1)
+  let sessionUserId = 1;
+  const mockAuth = {
+    isOwner: (authorId: number) => authorId === sessionUserId,
+    // El navbar también usa AuthService
+    authenticated: () => true,
+    isAuthenticated: () => true,
+    logout: vi.fn(),
+  };
 
   const serviceError = signal<ApiError | null>(null);
 
@@ -35,7 +45,8 @@ describe('ArtworkDetail', () => {
     getById: vi.fn((id: number) => {
       if (id === 1) {
         serviceError.set(null);
-        return of(mockArtwork);
+        // Copia nueva en cada llamada, como haría la API (así el signal de la obra cambia)
+        return of({ ...mockArtwork });
       }
       const error: ApiError = id === 500 ? { status: 500, message: 'Error del servidor' } : { status: 404, message: 'Obra no encontrada' };
       serviceError.set(error);
@@ -47,6 +58,8 @@ describe('ArtworkDetail', () => {
   beforeEach(async () => {
     mockArtworkService.getById.mockClear();
     mockArtworkService.delete.mockClear();
+    mockArtworkService.delete.mockImplementation(() => of(undefined));
+    sessionUserId = 1;
     paramMap$.next(convertToParamMap({ id: '1' }));
 
     await TestBed.configureTestingModule({
@@ -61,6 +74,7 @@ describe('ArtworkDetail', () => {
           },
         },
         { provide: ArtworkService, useValue: mockArtworkService },
+        { provide: AuthService, useValue: mockAuth },
       ],
     }).compileComponents();
 
@@ -101,23 +115,76 @@ describe('ArtworkDetail', () => {
     }
   });
 
-  it('should handle open and close of the delete modal', () => {
-    expect(component.isDeleteDialogOpen()).toBe(false);
+  it('should show edit and delete only to the author of the artwork', () => {
+    const compiled = fixture.nativeElement as HTMLElement;
 
-    component.openDeleteModal();
-    expect(component.isDeleteDialogOpen()).toBe(true);
-
-    component.closeDeleteModal();
-    expect(component.isDeleteDialogOpen()).toBe(false);
+    expect(component.isOwner()).toBe(true);
+    expect(compiled.querySelector('a[href="/obras/1/editar"]')?.textContent).toContain('Editar publicación');
+    const buttons = Array.from(compiled.querySelectorAll('button')).map((b) => b.textContent ?? '');
+    expect(buttons.some((text) => text.includes('Eliminar publicación'))).toBe(true);
   });
 
-  it('should delete artwork and navigate to /descubrir on confirmDelete', () => {
+  it('should hide edit and delete when the session user is not the author', async () => {
+    sessionUserId = 99;
+    paramMap$.next(convertToParamMap({ id: '1' }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(component.isOwner()).toBe(false);
+    // El enlace de editar y el botón de eliminar no existen (el modal sigue ahí, cerrado)
+    expect(compiled.querySelector('a[href="/obras/1/editar"]')).toBeNull();
+    const buttons = Array.from(compiled.querySelectorAll('button')).map((b) => b.textContent ?? '');
+    expect(buttons.some((text) => text.includes('Eliminar publicación'))).toBe(false);
+  });
+
+  it('should only open the confirmation modal and not delete anything yet', () => {
+    component.openDeleteModal();
+    fixture.detectChanges();
+
+    const dialog = (fixture.nativeElement as HTMLElement).querySelector('dialog') as HTMLDialogElement;
+    expect(dialog.hasAttribute('open')).toBe(true);
+    expect(mockArtworkService.delete).not.toHaveBeenCalled();
+  });
+
+  it('should delete the artwork and go to the profile when the user confirms', () => {
+    const navigateSpy = vi.spyOn(router, 'navigate');
+    component.openDeleteModal();
+    fixture.detectChanges();
+
+    const confirm = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('dialog button')).find((b) =>
+      b.textContent?.includes('Confirmar eliminación'),
+    ) as HTMLButtonElement;
+    confirm.click();
+
+    expect(mockArtworkService.delete).toHaveBeenCalledWith(1);
+    expect(navigateSpy).toHaveBeenCalledWith(['/perfil']);
+  });
+
+  it('should not delete when the user cancels in the modal', () => {
+    component.openDeleteModal();
+    fixture.detectChanges();
+
+    const cancel = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('dialog button')).find((b) =>
+      b.textContent?.includes('Cancelar'),
+    ) as HTMLButtonElement;
+    cancel.click();
+
+    expect(mockArtworkService.delete).not.toHaveBeenCalled();
+  });
+
+  it('should show the error of the API when the delete fails', () => {
+    mockArtworkService.delete.mockImplementation(() =>
+      throwError(() => ({ status: 403, message: 'No tienes permiso para modificar esta obra' }) satisfies ApiError),
+    );
     const navigateSpy = vi.spyOn(router, 'navigate');
 
     component.confirmDelete();
+    fixture.detectChanges();
 
-    expect(mockArtworkService.delete).toHaveBeenCalledWith(1);
-    expect(navigateSpy).toHaveBeenCalledWith(['/descubrir']);
+    expect(navigateSpy).not.toHaveBeenCalled();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No tienes permiso para modificar esta obra');
   });
 
   it('should show not-found message when artwork is undefined', async () => {
