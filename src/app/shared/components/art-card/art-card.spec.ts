@@ -61,7 +61,9 @@ describe('ArtCard', () => {
     expect(element.textContent).toContain('3578');
     expect(element.textContent).toContain('35€');
 
-    const saveButton = element.querySelector('.guardar') as HTMLButtonElement;
+    // El botón de guardar es el que tiene aria-label "Guardar <título>"
+    const saveButton = element.querySelector('button[aria-label^="Guardar"]') as HTMLButtonElement;
+    expect(saveButton).toBeTruthy();
     saveButton.click();
     fixture.detectChanges();
 
@@ -71,8 +73,9 @@ describe('ArtCard', () => {
 
   it('should have router links to detail view on image and title', () => {
     const element = fixture.nativeElement as HTMLElement;
-    const imgLink = element.querySelector('.card-img-link') as HTMLAnchorElement;
-    const titleLink = element.querySelector('.titulo-link') as HTMLAnchorElement;
+    // Enlace de la imagen (aria-label "Ver detalle de …") y enlace del título (dentro del h3)
+    const imgLink = element.querySelector('a[aria-label^="Ver detalle"]') as HTMLAnchorElement;
+    const titleLink = element.querySelector('h3 a') as HTMLAnchorElement;
 
     expect(imgLink).toBeTruthy();
     expect(imgLink.getAttribute('href')).toBe('/obra/1');
@@ -86,7 +89,10 @@ describe('ArtCard', () => {
     const navigateSpy = vi.spyOn(router, 'navigate');
 
     const element = fixture.nativeElement as HTMLElement;
-    const portfolioButton = element.querySelector('.ver-portfolio') as HTMLButtonElement;
+    const portfolioButton = Array.from(element.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Ver portfolio'),
+    ) as HTMLButtonElement;
+    expect(portfolioButton).toBeTruthy();
     portfolioButton.click();
 
     expect(emitted).toEqual(sampleArtwork);
