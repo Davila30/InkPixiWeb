@@ -2,9 +2,11 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AuthService } from '../../../services/auth';
 import { ApiError } from '../../models/api-error';
 import { ArtworkInput } from '../../models/artwork';
-import { ArtworkService } from '../../services/artwork.service'; // Ajusta a '../../services/artwork' si tu archivo se llama artwork.ts
+import { ArtworkService } from '../../services/artwork.service';
+import { CategoryService } from '../../services/category.service';
 import { Navbar } from '../navbar/navbar';
 import { Footer } from '../footer/footer';
 
@@ -19,6 +21,8 @@ export class ArtworkForm implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly artworkService = inject(ArtworkService);
+  private readonly categoryService = inject(CategoryService);
+  private readonly auth = inject(AuthService);
 
   // Estados reactivos con Signals
   isEditMode = signal(false);
@@ -35,15 +39,15 @@ export class ArtworkForm implements OnInit {
   // Imagen que ya tiene la obra en la API (solo en edición)
   private readonly currentImageUrl = signal<string | null>(null);
 
-  feedbackMessage = signal<{ type: 'success' | 'error'; text: string } | null>(null);
+  feedbackMessage = signal<{ type: 'success' | 'error'; text: string; details?: string[] } | null>(null);
+  // true si la obra que se quiere editar es de otro usuario
+  isForbidden = signal(false);
 
-  readonly availableCategories: string[] = [
-    'Escenarios',
-    'Personajes',
-    'Criaturas',
-    'Retratos',
-    'Diseño de personaje',
-  ];
+  // Categorías que existen en la API (se cargan en ngOnInit)
+  availableCategories = signal<string[]>([]);
+  categoriesLoading = signal(true);
+  categoriesError = signal<string | null>(null);
+  readonly maxCategories = 5;
 
   private readonly allowedMimeTypes = ['image/png', 'image/jpeg', 'image/webp'];
   private readonly maxFileSizeBytes = 5 * 1024 * 1024; // 5 MB
@@ -53,11 +57,13 @@ export class ArtworkForm implements OnInit {
     description: ['', [Validators.required, Validators.minLength(15), Validators.maxLength(1000)]],
     // Archivo elegido: obligatorio al crear y opcional al editar (ver ngOnInit)
     image: [null as File | null, [Validators.required]],
-    category: ['', [Validators.required]],
+    // Entre 1 y 5 categorías (la API admite varias por obra)
+    categories: [[] as string[], [Validators.required, Validators.maxLength(this.maxCategories)]],
     price: [null, [Validators.min(0), Validators.max(10000)]],
   });
 
   ngOnInit(): void {
+    this.loadCategories();
     const idParam = this.route.snapshot.paramMap.get('id');
     if (idParam) {
       const numericId = Number(idParam);
@@ -72,14 +78,33 @@ export class ArtworkForm implements OnInit {
     }
   }
 
+  private loadCategories(): void {
+    this.categoryService.getAll().subscribe({
+      next: (names) => {
+        this.availableCategories.set(names);
+        this.categoriesLoading.set(false);
+      },
+      error: (err: ApiError) => {
+        this.categoriesError.set(err?.message || 'No se pudieron cargar las categorías.');
+        this.categoriesLoading.set(false);
+      },
+    });
+  }
+
   private loadArtworkData(id: number): void {
     this.isLoadingData.set(true);
     this.artworkService.getById(id).subscribe({
       next: (artwork) => {
+        // Solo el autor puede editar la obra (el backend también lo comprueba y respondería 403)
+        if (!this.auth.isOwner(artwork.authorId)) {
+          this.isForbidden.set(true);
+          this.isLoadingData.set(false);
+          return;
+        }
         this.artworkForm.patchValue({
           title: artwork.title,
           description: artwork.description,
-          category: artwork.category,
+          categories: artwork.categories ?? [artwork.category],
           price: artwork.price ?? null,
         });
         if (artwork.imageUrl) {
@@ -175,16 +200,27 @@ export class ArtworkForm implements OnInit {
     imageControl?.markAsDirty();
   }
 
-  selectCategory(category: string): void {
-    const control = this.artworkForm.get('category');
+  toggleCategory(category: string): void {
+    const control = this.artworkForm.get('categories');
     if (!control) return;
-    control.setValue(category);
+    const selected: string[] = control.value;
+    if (selected.includes(category)) {
+      control.setValue(selected.filter((name) => name !== category));
+    } else if (selected.length < this.maxCategories) {
+      control.setValue([...selected, category]);
+    }
     control.markAsTouched();
     control.markAsDirty();
   }
 
   isCategorySelected(category: string): boolean {
-    return this.artworkForm.get('category')?.value === category;
+    return (this.artworkForm.get('categories')?.value as string[]).includes(category);
+  }
+
+  /** Con 5 categorías elegidas no se pueden marcar más (solo desmarcar) */
+  isCategoryDisabled(category: string): boolean {
+    const selected = this.artworkForm.get('categories')?.value as string[];
+    return selected.length >= this.maxCategories && !selected.includes(category);
   }
 
   hasError(controlName: string, errorCode?: string): boolean {
@@ -210,7 +246,7 @@ export class ArtworkForm implements OnInit {
       title: rawValue.title.trim(),
       description: rawValue.description.trim(),
       price: rawValue.price !== null && rawValue.price !== '' ? Number(rawValue.price) : null,
-      categories: [rawValue.category],
+      categories: rawValue.categories,
       // Solo hay archivo si se ha elegido uno (en edición, si no, se conserva la imagen actual)
       image: this.selectedFile(),
     };
@@ -240,6 +276,7 @@ export class ArtworkForm implements OnInit {
         this.feedbackMessage.set({
           type: 'error',
           text: err?.message || 'Ocurrió un error al guardar la obra. Inténtalo de nuevo.',
+          details: err?.details,
         });
       },
     });

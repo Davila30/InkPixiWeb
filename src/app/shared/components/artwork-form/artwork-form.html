@@ -39,7 +39,16 @@
       "
     >
       <span class="text-[16px] font-bold">{{ msg.type === 'success' ? '✓' : '!' }}</span>
-      <p class="m-0">{{ msg.text }}</p>
+      <div>
+        <p class="m-0">{{ msg.text }}</p>
+        @if (msg.details?.length) {
+          <ul class="m-0 mt-1 list-disc pl-5 text-[13px] font-normal">
+            @for (detail of msg.details; track detail) {
+              <li>{{ detail }}</li>
+            }
+          </ul>
+        }
+      </div>
     </div>
   }
 
@@ -49,6 +58,11 @@
       <p class="font-hand text-[26px] text-ink-primary" role="status">
         Cargando datos de la obra... ✧
       </p>
+    </div>
+  } @else if (isForbidden()) {
+    <div role="alert" class="rounded-[8px] border border-[#f5c2c7] bg-[#fef2f2] p-8 text-center text-[#842029]">
+      <p class="m-0 text-[16px] font-bold">Solo el autor puede editar esta obra.</p>
+      <a routerLink="/perfil" class="mt-3 inline-block text-[14px] font-bold text-ink-primary">Volver al perfil</a>
     </div>
   } @else {
     <!-- Tarjeta del formulario -->
@@ -232,30 +246,41 @@
         }
       </div>
 
-      <!--Categoría -->
+      <!--Categorías (desde la API) -->
       <div>
         <label class="mb-2 block text-[14px] font-bold text-ink-main">
-          Categoría <span class="text-[#c92a2a]">*</span>
+          Categorías <span class="text-[#c92a2a]">*</span>
+          <span class="text-[12px] font-normal text-ink-muted">(elige entre 1 y {{ maxCategories }})</span>
         </label>
-        <div class="flex flex-wrap gap-2">
-          @for (cat of availableCategories; track cat) {
-            <button
-              type="button"
-              (click)="selectCategory(cat)"
-              class="cursor-pointer rounded-[6px] border px-3.5 py-1.5 text-[13px] font-bold transition"
-              [ngClass]="
-                isCategorySelected(cat)
-                  ? 'border-ink-primary bg-ink-primary text-white'
-                  : 'border-[#e2d9ec] bg-ink-card text-ink-main hover:bg-[#d1bfe8] hover:text-[#4a2e61]'
-              "
-            >
-              {{ isCategorySelected(cat) ? '✓ ' + cat : cat }}
-            </button>
-          }
-        </div>
-        @if (hasError('category')) {
+
+        @if (categoriesLoading()) {
+          <p class="m-0 text-[13px] text-ink-muted" role="status">Cargando categorías...</p>
+        } @else if (categoriesError(); as catErr) {
+          <p class="m-0 text-[13px] font-medium text-[#c92a2a]" role="alert">{{ catErr }}</p>
+        } @else {
+          <div class="flex flex-wrap gap-2">
+            @for (cat of availableCategories(); track cat) {
+              <button
+                type="button"
+                (click)="toggleCategory(cat)"
+                [disabled]="isCategoryDisabled(cat)"
+                [attr.aria-pressed]="isCategorySelected(cat)"
+                class="cursor-pointer rounded-[6px] border px-3.5 py-1.5 text-[13px] font-bold transition disabled:cursor-not-allowed disabled:opacity-40"
+                [ngClass]="
+                  isCategorySelected(cat)
+                    ? 'border-ink-primary bg-ink-primary text-white'
+                    : 'border-[#e2d9ec] bg-ink-card text-ink-main hover:bg-[#d1bfe8] hover:text-[#4a2e61]'
+                "
+              >
+                {{ isCategorySelected(cat) ? '✓ ' + cat : cat }}
+              </button>
+            }
+          </div>
+        }
+
+        @if (hasError('categories')) {
           <p class="mt-1.5 mb-0 text-[12px] font-medium text-[#c92a2a]">
-            Selecciona una categoría para clasificar tu obra.
+            Selecciona al menos una categoría para clasificar tu obra.
           </p>
         }
       </div>
