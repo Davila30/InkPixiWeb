@@ -1,74 +1,54 @@
+import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { defer, delay, forkJoin, map, Observable, of, switchMap, throwError } from 'rxjs';
-import { MOCK_ARTISTS, MOCK_CURRENT_USER_ID } from '../mocks/mock-artists';
-import { ApiError } from '../models/api-error';
+import { map, Observable, switchMap } from 'rxjs';
+import { mapApiErrors } from '../../services/api-mappers';
 import { Artist } from '../models/artist';
 import { ArtistProfile } from '../models/artist-profile';
 import { Artwork } from '../models/artwork';
 import { PaginatedResponse } from '../models/paginated-response';
+import { Portfolio } from '../models/portfolio';
 import { ArtworkService } from './artwork.service';
-import { PortfolioService } from './portfolio.service';
 import { RequestState } from './request-state';
+
+/** Respuesta de GET /api/users/me: el artista más su portfolio (null si no tiene). */
+export type CurrentUser = Artist & { portfolio: Portfolio | null };
 
 /** Cuántas obras se muestran en el perfil. */
 const PROFILE_ARTWORKS = 6;
 
-/**
- * Acceso a los artistas. Ahora devuelve datos simulados; con la API real solo cambia el interior
- * de cada método (ver docs/api-contract.md).
- */
+/** Acceso a los artistas. `getCurrent` y `getArtworks` usan la API real. */
 @Injectable({ providedIn: 'root' })
 export class ArtistService {
+  private readonly http = inject(HttpClient);
   private readonly artworkService = inject(ArtworkService);
-  private readonly portfolioService = inject(PortfolioService);
 
   private readonly state = new RequestState();
   readonly loading = this.state.loading;
   readonly error = this.state.error;
 
-  /** GET /users/me: el artista con la sesión iniciada */
-  getCurrent(): Observable<Artist> {
-    return this.state.track(
-      defer(() => {
-        const artist = MOCK_ARTISTS.find((item) => item.id === MOCK_CURRENT_USER_ID);
-        return artist ? of({ ...artist }).pipe(delay(150)) : this.notFound();
-      }),
-    );
+  /** GET /api/users/me: el artista con la sesión iniciada (requiere token) */
+  getCurrent(): Observable<CurrentUser> {
+    return this.state.track(this.http.get<CurrentUser>('/api/users/me').pipe(mapApiErrors()));
   }
 
-  /** GET /artists/:username (404 si no existe) */
-  getByUsername(username: string): Observable<Artist> {
-    return this.state.track(
-      defer(() => {
-        const artist = MOCK_ARTISTS.find((item) => item.username.toLowerCase() === username.toLowerCase());
-        return artist ? of({ ...artist }).pipe(delay(150)) : this.notFound();
-      }),
-    );
-  }
-
-  /** GET /artworks?authorId=:id : obras publicadas por el artista */
+  /** GET /api/artworks?authorId=:id : obras publicadas por el artista */
   getArtworks(artistId: number, page = 1, limit = 10, order: 'asc' | 'desc' = 'asc'): Observable<PaginatedResponse<Artwork>> {
     return this.state.track(this.artworkService.getPage({ authorId: artistId, page, limit, order }));
   }
 
   /**
-   * Perfil completo para la pantalla de perfil: artista + portfolio + sus últimas obras.
-   * Sin `username` devuelve el perfil del usuario con la sesión iniciada.
+   * Perfil del usuario con la sesión iniciada: datos y portfolio de /api/users/me
+   * más sus últimas obras de /api/artworks. Si no tiene portfolio, `portfolio` es null.
    */
-  getProfile(username?: string): Observable<ArtistProfile> {
-    const artist$ = username ? this.getByUsername(username) : this.getCurrent();
-
-    return artist$.pipe(
-      switchMap((artist) =>
-        forkJoin({
-          portfolio: this.portfolioService.getByUserId(artist.id),
-          artworks: this.getArtworks(artist.id, 1, PROFILE_ARTWORKS, 'desc'),
-        }).pipe(map(({ portfolio, artworks }): ArtistProfile => ({ ...artist, portfolio: { ...portfolio, artworks: artworks.items } }))),
+  getProfile(): Observable<ArtistProfile> {
+    return this.getCurrent().pipe(
+      switchMap(({ portfolio, ...artist }) =>
+        this.getArtworks(artist.id, 1, PROFILE_ARTWORKS, 'desc').pipe(
+          map(
+            (page): ArtistProfile => ({ ...artist, portfolio, artworks: page.items }),
+          ),
+        ),
       ),
     );
-  }
-
-  private notFound(): Observable<never> {
-    return throwError(() => ({ status: 404, message: 'Artista no encontrado' }) satisfies ApiError);
   }
 }

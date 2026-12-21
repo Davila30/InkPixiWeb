@@ -2,12 +2,12 @@ import { Artist } from './artist';
 import { Artwork } from './artwork';
 import { Portfolio } from './portfolio';
 
-/** Portfolio del artista (tabla Portfolio) con sus obras (tabla Image). */
-export interface ArtistPortfolio extends Portfolio {
-  artworks: Artwork[];
-}
-
-/** Perfil completo de un artista (tabla User) con su portfolio: lo que pinta la pantalla de perfil. */
+/**
+ * Perfil completo de un artista para la pantalla de perfil.
+ * `artworks` son sus obras publicadas (aunque no tenga portfolio).
+ * `portfolio` es su portfolio, o null si todavía no lo ha creado.
+ */
 export interface ArtistProfile extends Artist {
-  portfolio: ArtistPortfolio;
+  portfolio: Portfolio | null;
+  artworks: Artwork[];
 }

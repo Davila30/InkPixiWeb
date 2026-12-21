@@ -1,70 +1,85 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
-import { ArtistService } from './artist.service';
-import { PortfolioService } from './portfolio.service';
+import { ArtistService, CurrentUser } from './artist.service';
+
+/** Respuesta de /api/users/me para una cuenta sin portfolio (como la de prueba). */
+const meWithoutPortfolio: CurrentUser = {
+  id: 51,
+  username: 'Avila',
+  fullName: 'Avila',
+  avatarUrl: null,
+  location: null,
+  portfolio: null,
+};
+
+/** Respuesta de /api/users/me para una cuenta con portfolio. */
+const meWithPortfolio: CurrentUser = {
+  ...meWithoutPortfolio,
+  location: 'Málaga, España',
+  portfolio: { id: 1, userId: 51, title: 'Mis mundos', description: null },
+};
 
 describe('ArtistService', () => {
   let service: ArtistService;
+  let http: HttpTestingController;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({});
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     service = TestBed.inject(ArtistService);
+    http = TestBed.inject(HttpTestingController);
   });
 
-  it('should return the current user', async () => {
-    const artist = await firstValueFrom(service.getCurrent());
-    expect(artist.username).toBe('MainYuumi');
-    expect(artist.fullName).toBe('Dani Ávila');
+  afterEach(() => http.verify());
+
+  it('should get the current user from /api/users/me', async () => {
+    const result = firstValueFrom(service.getCurrent());
+    http.expectOne('/api/users/me').flush(meWithoutPortfolio);
+    expect((await result).username).toBe('Avila');
   });
 
-  it('should find an artist by username ignoring case', async () => {
-    const artist = await firstValueFrom(service.getByUsername('LUCIA_MORENO'));
-    expect(artist.id).toBe(2);
-  });
-
-  it('should fail with 404 for an unknown username and expose the error', async () => {
-    await expect(firstValueFrom(service.getByUsername('nadie'))).rejects.toMatchObject({ status: 404 });
-    expect(service.error()?.message).toBe('Artista no encontrado');
+  it('should expose the 401 error when there is no session', async () => {
+    const result = firstValueFrom(service.getCurrent()).catch((e: unknown) => e);
+    http
+      .expectOne('/api/users/me')
+      .flush({ message: 'Token de autenticación no proporcionado' }, { status: 401, statusText: 'Unauthorized' });
+    expect(await result).toEqual({ status: 401, message: 'Token de autenticación no proporcionado' });
+    expect(service.error()?.status).toBe(401);
     expect(service.loading()).toBe(false);
   });
 
   it('should list only the artworks of that artist', async () => {
-    const page = await firstValueFrom(service.getArtworks(2, 1, 5));
-    expect(page.items.length).toBe(5);
-    expect(page.items.every((item) => item.authorId === 2)).toBe(true);
+    const result = firstValueFrom(service.getArtworks(51, 1, 5));
+    const req = http.expectOne((r) => r.url === '/api/artworks');
+    expect(req.request.params.get('authorId')).toBe('51');
+    req.flush({ data: [], page: 1, limit: 5, total: 0, totalPages: 1 });
+    expect((await result).items).toEqual([]);
   });
 
-  it('should build the profile with portfolio and the 6 latest artworks', async () => {
-    const profile = await firstValueFrom(service.getProfile());
-    expect(profile.username).toBe('MainYuumi');
-    expect(profile.portfolio.title).toBe('Un vistazo a mis mundos');
-    expect(profile.portfolio.artworks.length).toBe(6);
-    expect(profile.portfolio.artworks.map((item) => item.title)).toContain('Huellas');
+  it('should build the profile with portfolio and the latest artworks', async () => {
+    const result = firstValueFrom(service.getProfile());
+
+    http.expectOne('/api/users/me').flush(meWithPortfolio);
+    const req = http.expectOne((r) => r.url === '/api/artworks');
+    expect(req.request.params.get('authorId')).toBe('51');
+    expect(req.request.params.get('limit')).toBe('6');
+    expect(req.request.params.get('order')).toBe('desc');
+    req.flush({ data: [], page: 1, limit: 6, total: 0, totalPages: 1 });
+
+    const profile = await result;
+    expect(profile.fullName).toBe('Avila');
+    expect(profile.portfolio?.title).toBe('Mis mundos');
+    expect(profile.artworks).toEqual([]);
   });
 
-  it('should build the profile of another artist by username', async () => {
-    const profile = await firstValueFrom(service.getProfile('hugo_vega'));
-    expect(profile.fullName).toBe('Hugo Vega');
-    expect(profile.portfolio.artworks.every((item) => item.authorId === 6)).toBe(true);
-  });
-});
+  it('should keep portfolio null when the user has none, without a separate portfolio call', async () => {
+    const result = firstValueFrom(service.getProfile());
 
-describe('PortfolioService', () => {
-  let service: PortfolioService;
+    http.expectOne('/api/users/me').flush(meWithoutPortfolio);
+    http.expectOne((r) => r.url === '/api/artworks').flush({ data: [], page: 1, limit: 6, total: 0, totalPages: 1 });
 
-  beforeEach(() => {
-    TestBed.configureTestingModule({});
-    service = TestBed.inject(PortfolioService);
-  });
-
-  it('should return the portfolio of an artist', async () => {
-    const portfolio = await firstValueFrom(service.getByUserId(1));
-    expect(portfolio.userId).toBe(1);
-    expect(portfolio.title).toBe('Un vistazo a mis mundos');
-  });
-
-  it('should fail with 404 when the artist has no portfolio', async () => {
-    await expect(firstValueFrom(service.getByUserId(999))).rejects.toMatchObject({ status: 404 });
-    expect(service.error()?.status).toBe(404);
+    const profile = await result;
+    expect(profile.portfolio).toBeNull();
   });
 });

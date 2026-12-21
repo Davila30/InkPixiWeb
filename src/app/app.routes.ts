@@ -61,6 +61,24 @@ export const routes: Routes = [
     canActivate: [authGuard],
   },
   {
+    path: 'obras/nueva',
+    title: 'Publicar obra · InkPixi',
+    loadComponent: () =>
+      import('./shared/components/artwork-form/artwork-form').then(
+        (module) => module.ArtworkForm,
+      ),
+    canActivate: [authGuard],
+  },
+  {
+    path: 'obras/:id/editar',
+    title: 'Editar obra · InkPixi',
+    loadComponent: () =>
+      import('./shared/components/artwork-form/artwork-form').then(
+        (module) => module.ArtworkForm,
+      ),
+    canActivate: [authGuard],
+  },
+  {
     path: '**',
     title: '404 · Página no encontrada',
     loadComponent: () =>
