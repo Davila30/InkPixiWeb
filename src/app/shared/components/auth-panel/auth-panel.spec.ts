@@ -23,11 +23,10 @@ describe('AuthPanel', () => {
 
   it('should display brand and artwork illustration', () => {
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.logo-img')?.getAttribute('src')).toBe('/inkPixLogo.png');
+    const logo = el.querySelector('img[alt="InkPixi Logo"]');
+    expect(logo?.getAttribute('src')).toBe('/inkPixLogo.png');
     expect(el.textContent).toContain('El hogar de tus ideas');
-    expect(el.querySelector('.artwork-slot')).toBeTruthy();
-    const img = el.querySelector('.artwork-image') as HTMLImageElement;
-    expect(img).toBeTruthy();
-    expect(img.getAttribute('src')).toBe('/auth-illustration.png');
+    const illustration = el.querySelector('img[src="/auth-illustration.png"]');
+    expect(illustration).toBeTruthy();
   });
 });

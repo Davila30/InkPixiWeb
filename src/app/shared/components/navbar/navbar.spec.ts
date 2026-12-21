@@ -34,7 +34,7 @@ describe('Navbar', () => {
 
   it('should render the logo image', () => {
     const el = fixture.nativeElement as HTMLElement;
-    const img = el.querySelector('.logo-img') as HTMLImageElement;
+    const img = el.querySelector('img[alt="InkPixi Logo"]') as HTMLImageElement;
     expect(img).toBeTruthy();
     expect(img.getAttribute('src')).toBe('/inkPixLogo.png');
   });
