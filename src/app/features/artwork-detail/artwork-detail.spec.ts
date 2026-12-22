@@ -7,6 +7,8 @@ import { ArtworkDetail } from './artwork-detail';
 import { ApiError } from '../../shared/models/api-error';
 import { Artwork } from '../../shared/models/artwork';
 import { ArtworkService } from '../../shared/services/artwork.service';
+import { AuthService } from '../../services/auth';
+import { AuthUser } from '../../shared/models/auth';
 
 describe('ArtworkDetail', () => {
   let component: ArtworkDetail;
@@ -44,9 +46,17 @@ describe('ArtworkDetail', () => {
     delete: vi.fn(() => of(undefined)),
   };
 
+  const owner: AuthUser = { id: 1, email: 'dani@test.com', username: 'dani', fullName: 'Dani Ávila', avatarUrl: null };
+  const mockAuthService = {
+    authenticated: signal(true),
+    logout: vi.fn(),
+    getUser: vi.fn((): AuthUser | null => owner),
+  };
+
   beforeEach(async () => {
     mockArtworkService.getById.mockClear();
     mockArtworkService.delete.mockClear();
+    mockAuthService.getUser.mockReturnValue(owner);
     paramMap$.next(convertToParamMap({ id: '1' }));
 
     await TestBed.configureTestingModule({
@@ -61,6 +71,7 @@ describe('ArtworkDetail', () => {
           },
         },
         { provide: ArtworkService, useValue: mockArtworkService },
+        { provide: AuthService, useValue: mockAuthService },
       ],
     }).compileComponents();
 
@@ -87,6 +98,27 @@ describe('ArtworkDetail', () => {
     expect(compiled.textContent).toContain('35 €');
     expect(compiled.textContent).toContain('248 Me gusta');
     expect(compiled.textContent).toContain('Estudio de iluminación y atmósfera');
+  });
+
+  it('should show edit and delete actions only to the author', () => {
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(component.isOwner()).toBe(true);
+    expect(compiled.textContent).toContain('Editar publicación');
+    expect(compiled.textContent).toContain('Eliminar publicación');
+  });
+
+  it('should hide edit and delete actions when the session user is not the author', () => {
+    mockAuthService.getUser.mockReturnValue({ ...owner, id: 999 });
+    fixture.destroy();
+    fixture = TestBed.createComponent(ArtworkDetail);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    const actions = Array.from(compiled.querySelectorAll('a, button')).map((el) => el.textContent ?? '');
+    expect(component.isOwner()).toBe(false);
+    expect(actions.some((text) => text.includes('Editar publicación'))).toBe(false);
+    expect(actions.some((text) => text.includes('Eliminar publicación'))).toBe(false);
   });
 
   it('should navigate back using location or fallback', () => {

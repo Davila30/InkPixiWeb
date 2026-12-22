@@ -15,6 +15,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, EMPTY, map, switchMap, tap } from 'rxjs';
 import { Footer } from '../../shared/components/footer/footer';
 import { Navbar } from '../../shared/components/navbar/navbar';
+import { AuthService } from '../../services/auth';
 import { Artwork } from '../../shared/models/artwork';
 import { ArtworkService } from '../../shared/services/artwork.service';
 
@@ -32,10 +33,17 @@ export class ArtworkDetail implements OnInit {
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly artworkService = inject(ArtworkService);
+  private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly artwork = signal<Artwork | undefined>(undefined);
   readonly loading = this.artworkService.loading;
+  /** Solo el autor de la obra puede editarla o eliminarla. */
+  readonly isOwner = computed(() => {
+    const art = this.artwork();
+    const user = this.auth.getUser();
+    return !!art && !!user && user.id === art.authorId;
+  });
   private readonly invalidId = signal(false);
   /** Id inválido en la URL o la API respondió 404. */
   readonly notFound = computed(() => this.invalidId() || this.artworkService.error()?.status === 404);

@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { AuthService } from '../../../services/auth';
 import { ApiError } from '../../models/api-error';
 import { ArtworkInput } from '../../models/artwork';
 import { ArtworkService } from '../../services/artwork.service';
@@ -21,6 +22,7 @@ export class ArtworkForm implements OnInit {
   private readonly router = inject(Router);
   private readonly artworkService = inject(ArtworkService);
   private readonly categoryService = inject(CategoryService);
+  private readonly auth = inject(AuthService);
 
   // Estados reactivos con Signals
   isEditMode = signal(false);
@@ -73,6 +75,12 @@ export class ArtworkForm implements OnInit {
     this.isLoadingData.set(true);
     this.artworkService.getById(id).subscribe({
       next: (artwork) => {
+        // Solo el autor puede editar la obra: si no lo es, se vuelve a la ficha
+        if (this.auth.getUser()?.id !== artwork.authorId) {
+          this.isLoadingData.set(false);
+          this.router.navigate(['/obras', id]);
+          return;
+        }
         this.artworkForm.patchValue({
           title: artwork.title,
           description: artwork.description,
